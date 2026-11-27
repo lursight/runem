@@ -4,7 +4,6 @@ from datetime import timedelta
 
 from runem.job.job_return import JobReturn
 from runem.log import log
-from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.report_url import ReportUrlInfo, ReportUrls
 from runem.report.runem_metrics import (
     JobRunMetadatasByPhase,
@@ -49,14 +48,13 @@ def report_on_run(
     report_data: JobRunReportByPhase = defaultdict(list)
     phase: PhaseName
     for phase in job_run_metadatas:
-        timing: TimingHierarchy
-        reports: JobReturn
-        for timing, reports in job_run_metadatas[phase]:
-            timing_data[phase].append(timing)
-            if reports:
+        for job_metadata in job_run_metadatas[phase]:
+            timing_data[phase].append(job_metadata.timing)
+            return_objs: JobReturn = job_metadata.return_objs
+            if return_objs is not None:
                 # the job returned some report urls, record them against the
                 # job's phase
-                report_data[phase].extend(reports["reportUrls"])
+                report_data[phase].extend(return_objs.get("reportUrls", list()))
 
     # Now plot the times on the terminal to give a visual report of the timing.
     time_metrics: typing.Tuple[timedelta, timedelta] = plot_run_bars(

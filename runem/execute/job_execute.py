@@ -21,6 +21,7 @@ from runem.report.metrics.timed_hierarchy_context import (
 )
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
+from runem.report.runem_metrics import JobRunMetadata
 from runem.run_command import RunemJobError
 from runem.types.common import FilePathList, JobTags
 from runem.types.filters import FilePathListLookup
@@ -70,7 +71,7 @@ def job_execute_inner(
     config_metadata: "ConfigMetadata",
     file_lists: FilePathListLookup,
     metadata: HookArgs.HookData | None,
-) -> typing.Tuple[TimingHierarchy, JobReturn]:
+) -> JobRunMetadata:
     """Wrapper for running a job inside a sub-process.
 
     Returns the time information and any reports the job generated
@@ -91,13 +92,16 @@ def job_execute_inner(
         # guard for direct executor and hook calls that do not pass through preflight.
         if not config_metadata.args.silent:
             warn(f"skipping job '{label}', no files for job")
-        return TimingHierarchy(
-            total=TimeEntry(
-                label=f"{label}: no files!",
-                info=TimeInfo(start=0, end=0),
+        return JobRunMetadata(
+            timing=TimingHierarchy(
+                total=TimeEntry(
+                    label=f"{label}: no files!",
+                    info=TimeInfo(start=0, end=0),
+                ),
+                children=[],
             ),
-            children=[],
-        ), None
+            return_objs=None,
+        )
 
     job_ctx: JobContextConfig | None = job_config.get("ctx", None)
     if job_ctx and "cwd" in job_ctx and job_ctx["cwd"]:
@@ -140,10 +144,12 @@ def job_execute_inner(
             # re-raise
             raise
 
-    job_timing: TimingHierarchy = job_time_ctx.future.result()
+    job_run_metadata = JobRunMetadata(
+        timing=job_time_ctx.future.result(), return_objs=reports
+    )
     if config_metadata.args.verbose:
-        log(f"job: DONE: '{label}': {job_timing.total.info.dur}")
-    return (job_timing, reports)
+        log(f"job: DONE: '{label}': {job_run_metadata.timing.total.info.dur}")
+    return job_run_metadata
 
 
 def job_execute(
@@ -153,7 +159,7 @@ def job_execute(
     config_metadata: "ConfigMetadata",
     file_lists: FilePathListLookup,
     metadata: HookArgs.HookData | None,
-) -> typing.Tuple[TimingHierarchy, JobReturn]:
+) -> JobRunMetadata:
     """Thin-wrapper around job_execute_inner needed for mocking in tests.
 
     Needed for faster tests.
