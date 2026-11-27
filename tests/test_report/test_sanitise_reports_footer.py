@@ -4,8 +4,8 @@ from contextlib import redirect_stdout
 from datetime import timedelta
 
 from runem.job.job_return import JobReturn
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
 from runem.report.runem_metrics import JobRunMetadata, JobRunMetadatasByPhase
@@ -23,12 +23,12 @@ def test_sanitise_reports_footer_removes_all_bar_chars_2() -> None:
         fractional_times: typing.List[JobRunMetadata] = []
         for seconds in range(15):  # 1 + 2 +3.. +14 = 105 near enough to 100%
             seconds = seconds * multiplier
-            job_timing = JobTiming(
-                job=TimeEntry(
+            job_timing = TimingHierarchy(
+                total=TimeEntry(
                     label=f"job {seconds}",
                     info=TimeInfo(start=0, end=seconds),
                 ),
-                commands=[],
+                children=[],
             )
             job_return: JobReturn = None  # typing.Optional[JobReturnData]
             job_run_metadata: JobRunMetadata = (job_timing, job_return)

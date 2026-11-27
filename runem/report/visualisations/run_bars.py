@@ -5,8 +5,8 @@ import typing
 from datetime import timedelta
 
 from runem.log import log
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimedEntries
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.runem_metrics import JobRunTimesByPhase
 from runem.types.common import OrderedPhases, PhaseName
 
@@ -70,11 +70,11 @@ def plot_run_bars(
         times.insert(phase_start_index, phase_job_time.total_seconds())
         system_time_spent += phase_job_time
 
-    app_timings: typing.List[JobTiming] = timing_data["_app"]
+    app_timings: typing.List[TimingHierarchy] = timing_data["_app"]
     for index, job_timing in enumerate(reversed(app_timings)):
         group_branch = "├" if index > 0 else "└"
-        labels.insert(0, f"{group_branch}runem.{job_timing.job.label}")
-        times.insert(0, job_timing.job.info.dur.total_seconds())
+        labels.insert(0, f"{group_branch}runem.{job_timing.total.label}")
+        times.insert(0, job_timing.total.info.dur.total_seconds())
     labels.insert(0, "runem (total wall-clock)")
     times.insert(0, wall_clock_for_runem_main.total_seconds())
 
@@ -97,23 +97,23 @@ def _gen_jobs_report(
     labels: typing.List[str],
     times: typing.List[float],
     phase_prefix: str,
-    job_timings: typing.List[JobTiming],
+    job_timings: typing.List[TimingHierarchy],
 ) -> timedelta:
     """Append one phase's jobs and commands; return the jobs' total duration."""
     non_zero_timings = [
-        timing for timing in job_timings if timing.job.info.dur.total_seconds() != 0
+        timing for timing in job_timings if timing.total.info.dur.total_seconds() != 0
     ]
     job_time_sum = timedelta()
     for index, job_timing in enumerate(non_zero_timings):
         job_is_not_last = index < len(non_zero_timings) - 1
         job_branch = "├" if job_is_not_last else "└"
         command_prefix = "│" if job_is_not_last else " "
-        labels.append(f"{phase_prefix}{job_branch}{job_timing.job.label}")
-        job_duration = job_timing.job.info.dur
+        labels.append(f"{phase_prefix}{job_branch}{job_timing.total.label}")
+        job_duration = job_timing.total.info.dur
         times.append(job_duration.total_seconds())
         job_time_sum += job_duration
 
-        command_timings: TimedEntries = job_timing.commands
+        command_timings: TimedEntries = job_timing.children
         if len(command_timings) <= 1:
             continue
         for command_index, command_timing in enumerate(command_timings):

@@ -11,9 +11,9 @@ from runem.job.job import Job
 from runem.job.job_args import JobArgs
 from runem.job.job_options.informative_dict import ReadOnlyInformativeDict
 from runem.job.job_return import JobReturn
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.runem import (
     MainReturnType,
@@ -65,13 +65,13 @@ DUMMY_JOB_CONFIG_ADDR: JobConfig = {
     },
 }
 
-MOCK_JOB_EXECUTE_INNER_RET: typing.Tuple[JobTiming, JobReturn] = (
-    JobTiming(
-        job=TimeEntry(
+MOCK_JOB_EXECUTE_INNER_RET: typing.Tuple[TimingHierarchy, JobReturn] = (
+    TimingHierarchy(
+        total=TimeEntry(
             label="mocked job run",
             info=TimeInfo(start=0, end=0),
         ),
-        commands=[],
+        children=[],
     ),
     None,
 )

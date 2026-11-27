@@ -2,8 +2,8 @@ import io
 from contextlib import redirect_stdout
 from datetime import timedelta
 
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.runem_metrics import JobRunTimesByPhase
 from runem.report.visualisations.run_bars import plot_run_bars
@@ -11,12 +11,12 @@ from runem.report.visualisations.run_bars import plot_run_bars
 
 def test_plot_run_bars_prints_bars_and_returns_work_metrics() -> None:
     phase_timings = [
-        JobTiming(
-            job=TimeEntry(
+        TimingHierarchy(
+            total=TimeEntry(
                 label="job",
                 info=TimeInfo(start=0, end=3),
             ),
-            commands=[],
+            children=[],
         )
     ]
     timing_data: JobRunTimesByPhase = {"build": phase_timings, "_app": []}

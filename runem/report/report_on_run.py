@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from runem.job.job_return import JobReturn
 from runem.log import log
-from runem.report.metrics.job_run_timing import JobTiming
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.report_url import ReportUrlInfo, ReportUrls
 from runem.report.runem_metrics import (
     JobRunMetadatasByPhase,
@@ -49,7 +49,7 @@ def report_on_run(
     report_data: JobRunReportByPhase = defaultdict(list)
     phase: PhaseName
     for phase in job_run_metadatas:
-        timing: JobTiming
+        timing: TimingHierarchy
         reports: JobReturn
         for timing, reports in job_run_metadatas[phase]:
             timing_data[phase].append(timing)
