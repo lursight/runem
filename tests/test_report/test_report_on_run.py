@@ -7,7 +7,11 @@ from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
-from runem.report.runem_metrics import JobRunMetadata, JobRunMetadatasByPhase
+from runem.report.runem_metrics import (
+    JobRunMetadata,
+    PhaseRunMetadataEntry,
+    PhaseRunMetadatas,
+)
 
 
 def _time_entry(label: str, duration: timedelta) -> TimeEntry:
@@ -43,20 +47,25 @@ def test_report_on_run_basic_call() -> None:
     job_run_metadata_2 = JobRunMetadata(timing=job_timing_2, return_objs=job_return)
     job_run_metadata_3 = JobRunMetadata(timing=job_timing_3, return_objs=job_return)
     job_run_metadata_4 = JobRunMetadata(timing=job_timing_4, return_objs=job_return)
-    job_run_metadatas: JobRunMetadatasByPhase = {
-        "phase 1": [
-            job_run_metadata_1,
-            job_run_metadata_2,
-            job_run_metadata_3,
-            job_run_metadata_4,
-        ]
+    job_run_metadatas: PhaseRunMetadatas = {
+        "phase 1": PhaseRunMetadataEntry(
+            timings=[job_timing_1, job_timing_2, job_timing_3, job_timing_4],
+            reports=[],
+            job_metadatas=[
+                job_run_metadata_1,
+                job_run_metadata_2,
+                job_run_metadata_3,
+                job_run_metadata_4,
+            ],
+        ),
+        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
     }
     with io.StringIO() as buf, redirect_stdout(buf):
         system_time_spent: timedelta
         wall_clock_time_saved: timedelta
         system_time_spent, wall_clock_time_saved = report_on_run(
             phase_run_oder=("phase 1",),
-            job_run_metadatas=job_run_metadatas,
+            phase_run_metadatas=job_run_metadatas,
             wall_clock_for_runem_main=timedelta(
                 # mimic a value that is slightly larger than the largest single
                 # job in the single phase.
@@ -107,17 +116,18 @@ def test_report_on_run_reports() -> None:
     job_run_metadata_1 = JobRunMetadata(timing=job_timing_1, return_objs=job_return_1)
     job_run_metadata_2 = JobRunMetadata(timing=job_timing_2, return_objs=job_return_2)
     job_run_metadata_3 = JobRunMetadata(timing=job_timing_3, return_objs=job_return_2)
-    job_run_metadatas: JobRunMetadatasByPhase = {
-        "phase 1": [
-            job_run_metadata_1,
-            job_run_metadata_2,
-            job_run_metadata_3,
-        ]
+    job_run_metadatas: PhaseRunMetadatas = {
+        "phase 1": PhaseRunMetadataEntry(
+            timings=[job_timing_1, job_timing_2, job_timing_3],
+            reports=[("dummy report label", "/dummy/report/url")],
+            job_metadatas=[job_run_metadata_1, job_run_metadata_2, job_run_metadata_3],
+        ),
+        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
     }
     with io.StringIO() as buf, redirect_stdout(buf):
         report_on_run(
             phase_run_oder=("phase 1",),
-            job_run_metadatas=job_run_metadatas,
+            phase_run_metadatas=job_run_metadatas,
             wall_clock_for_runem_main=timedelta(0),
         )
         run_command_stdout = buf.getvalue()

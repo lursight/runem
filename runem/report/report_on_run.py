@@ -1,27 +1,24 @@
 import typing
-from collections import defaultdict
 from datetime import timedelta
 
-from runem.job.job_return import JobReturn
 from runem.log import log
 from runem.report.report_url import ReportUrlInfo, ReportUrls
 from runem.report.runem_metrics import (
-    JobRunMetadatasByPhase,
-    JobRunReportByPhase,
-    JobRunTimesByPhase,
+    PhaseRunMetadatas,
 )
 from runem.report.visualisations.run_bars import (
     plot_run_bars,
 )
-from runem.types.common import OrderedPhases, PhaseName
+from runem.types.common import OrderedPhases
 
 
 def _print_reports_by_phase(
-    phase_run_oder: OrderedPhases, report_data: JobRunReportByPhase
+    phase_run_oder: OrderedPhases,
+    phase_run_metadatas: PhaseRunMetadatas,
 ) -> None:
     """Logs out the reports by grouped by phase."""
     for phase in phase_run_oder:
-        report_urls: ReportUrls = report_data[phase]
+        report_urls: ReportUrls = phase_run_metadatas[phase].reports
         job_report_url_info: ReportUrlInfo
         for job_report_url_info in report_urls:
             if not job_report_url_info:
@@ -34,7 +31,7 @@ def _print_reports_by_phase(
 
 def report_on_run(
     phase_run_oder: OrderedPhases,
-    job_run_metadatas: JobRunMetadatasByPhase,
+    phase_run_metadatas: PhaseRunMetadatas,
     wall_clock_for_runem_main: timedelta,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Generate high-level reports AND prints out any reports returned by jobs.
@@ -43,28 +40,15 @@ def report_on_run(
     """
     log("reports:")
 
-    # First, collate all data, timing and reports
-    timing_data: JobRunTimesByPhase = defaultdict(list)
-    report_data: JobRunReportByPhase = defaultdict(list)
-    phase: PhaseName
-    for phase in job_run_metadatas:
-        for job_metadata in job_run_metadatas[phase]:
-            timing_data[phase].append(job_metadata.timing)
-            return_objs: JobReturn = job_metadata.return_objs
-            if return_objs is not None:
-                # the job returned some report urls, record them against the
-                # job's phase
-                report_data[phase].extend(return_objs.get("reportUrls", list()))
-
     # Now plot the times on the terminal to give a visual report of the timing.
     time_metrics: typing.Tuple[timedelta, timedelta] = plot_run_bars(
         wall_clock_for_runem_main=wall_clock_for_runem_main,
         phase_run_order=phase_run_oder,
-        timing_data=timing_data,
+        phase_run_metadatas=phase_run_metadatas,
     )
 
     # Penultimate-ly print out the available reports grouped by run-phase.
-    _print_reports_by_phase(phase_run_oder, report_data)
+    _print_reports_by_phase(phase_run_oder, phase_run_metadatas)
 
     # Return the key metrics for runem, the system vs wall-clock time saved to
     # the user

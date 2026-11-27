@@ -7,7 +7,7 @@ from datetime import timedelta
 from runem.log import log
 from runem.report.metrics.time_entry import TimedEntries
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
-from runem.report.runem_metrics import JobRunTimesByPhase
+from runem.report.runem_metrics import PhaseRunMetadatas
 from runem.types.common import OrderedPhases, PhaseName
 
 try:
@@ -51,7 +51,7 @@ def _dot_jobs(text: str) -> str:
 def plot_run_bars(
     wall_clock_for_runem_main: timedelta,
     phase_run_order: OrderedPhases,
-    timing_data: JobRunTimesByPhase,
+    phase_run_metadatas: PhaseRunMetadatas,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Print timing bars and return total work time and time saved."""
     labels: typing.List[str] = []
@@ -64,13 +64,13 @@ def plot_run_bars(
         phase_prefix = " │" if phase_is_not_last else "  "
         phase_start_index = len(labels)
         phase_job_time = _gen_jobs_report(
-            phase, labels, times, phase_prefix, timing_data[phase]
+            phase, labels, times, phase_prefix, phase_run_metadatas[phase].timings
         )
         labels.insert(phase_start_index, f"{phase_branch}{phase} (user-time)")
         times.insert(phase_start_index, phase_job_time.total_seconds())
         system_time_spent += phase_job_time
 
-    app_timings: typing.List[TimingHierarchy] = timing_data["_app"]
+    app_timings: typing.List[TimingHierarchy] = phase_run_metadatas["_app"].timings
     for index, job_timing in enumerate(reversed(app_timings)):
         group_branch = "├" if index > 0 else "└"
         labels.insert(0, f"{group_branch}runem.{job_timing.total.label}")

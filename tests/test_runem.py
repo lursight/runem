@@ -10,6 +10,7 @@ from argparse import Namespace
 from collections import defaultdict
 from contextlib import redirect_stdout
 from pprint import pformat, pprint
+from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock, Mock, patch
 
@@ -17,6 +18,10 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from runem.config.config_metadata import ConfigMetadata
+from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
+from runem.report.metrics.timing_info import TimeInfo
+from runem.report.runem_metrics import JobRunMetadata, PhaseRunMetadataEntry
 from runem.runem import (
     _log_file_selection_modes,
     _main,
@@ -1645,7 +1650,11 @@ def test_process_jobs_by_phase_early_exits_with_exceptions(
             config_metadata=config_metadata,  # ConfigMetadata,
             file_lists=file_lists,  # FilePathListLookup,
             filtered_jobs_by_phase=jobs_by_phase,  # PhaseGroupedJobs,
-            in_out_job_run_metadatas={},  # JobRunMetadatasByPhase,
+            in_out_phase_run_metadata={
+                "dummy phase 1": PhaseRunMetadataEntry(
+                    timings=[], reports=[], job_metadatas=[]
+                )
+            },
             show_spinner=False,
         )
         runem_stdout = buf.getvalue().split("\n")
@@ -1762,7 +1771,9 @@ def test_process_jobs_early_exits_with_exceptions(
         error: typing.Optional[BaseException] = _process_jobs(
             config_metadata=config_metadata,  # ConfigMetadata,
             file_lists=file_lists,  # FilePathListLookup,
-            in_out_job_run_metadatas=defaultdict(list),  # JobRunMetadatasByPhase,
+            in_out_single_phase_metadata=PhaseRunMetadataEntry(
+                timings=[], reports=[], job_metadatas=[]
+            ),
             phase="dummy phase 1",
             jobs=[job_phase_1_raises],  # Jobs
             show_spinner=False,
@@ -1774,6 +1785,57 @@ def test_process_jobs_early_exits_with_exceptions(
         "runem: Running 'dummy phase 1' with 1 workers (of 1 max) processing 1 jobs",
         "",
     ]
+
+
+@patch("runem.runem.multiprocessing.Pool")
+@patch("runem.runem.multiprocessing.Process")
+@patch("runem.runem.multiprocessing.Manager")
+def test_process_jobs_collects_worker_timing_and_reports(
+    manager_mock: MagicMock,
+    process_mock: MagicMock,
+    pool_mock: MagicMock,
+) -> None:
+    manager = MagicMock()
+    manager.__enter__.return_value = manager
+    manager.dict.side_effect = [{}, {}]
+    manager.Value.return_value = SimpleNamespace(value=True)
+    manager_mock.return_value = manager
+    process_mock.return_value = MagicMock()
+
+    job_timing = TimingHierarchy(
+        total=TimeEntry(label="build", info=TimeInfo(start=1, end=2)), children=[]
+    )
+    job_metadata = JobRunMetadata(
+        timing=job_timing,
+        return_objs={"reportUrls": [("build report", "/reports/build")]},
+    )
+    pool_mock.return_value.__enter__.return_value.starmap.return_value = [job_metadata]
+
+    config_metadata = ConfigMetadata(
+        cfg_filepath=pathlib.Path(__file__), args=Namespace(procs=1)
+    )
+    phase_metadata = PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[])
+    jobs: Jobs = [
+        {
+            "addr": {"file": __file__, "function": "test_process_jobs"},
+            "label": "build",
+            "when": {"phase": "build phase", "tags": set()},
+        }
+    ]
+
+    error = _process_jobs(
+        config_metadata=config_metadata,
+        file_lists=defaultdict(list),
+        in_out_single_phase_metadata=phase_metadata,
+        phase="build phase",
+        jobs=jobs,
+        show_spinner=False,
+    )
+
+    assert error is None
+    assert phase_metadata.job_metadatas == [job_metadata]
+    assert phase_metadata.timings == [job_timing]
+    assert phase_metadata.reports == [("build report", "/reports/build")]
 
 
 @patch("runem.runem._load_config_for_run")

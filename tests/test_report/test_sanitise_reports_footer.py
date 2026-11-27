@@ -8,7 +8,11 @@ from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
-from runem.report.runem_metrics import JobRunMetadata, JobRunMetadatasByPhase
+from runem.report.runem_metrics import (
+    JobRunMetadata,
+    PhaseRunMetadataEntry,
+    PhaseRunMetadatas,
+)
 from tests.utils.sanitise_reports_footer import sanitise_reports_footer
 
 
@@ -18,9 +22,10 @@ def test_sanitise_reports_footer_removes_all_bar_chars_2() -> None:
     This ensures we know that we are sanitising the report data nicely.
     """
     phase_run_order: typing.List[str] = []
-    job_run_metadatas: JobRunMetadatasByPhase = {}
+    phase_run_metadatas: PhaseRunMetadatas = {}
     for multiplier in [1]:  # ,2,3,4,5,6,7,8,9,10]:
         fractional_times: typing.List[JobRunMetadata] = []
+        phase_timings: typing.List[TimingHierarchy] = []
         for seconds in range(15):  # 1 + 2 +3.. +14 = 105 near enough to 100%
             seconds = seconds * multiplier
             job_timing = TimingHierarchy(
@@ -33,16 +38,22 @@ def test_sanitise_reports_footer_removes_all_bar_chars_2() -> None:
             job_return: JobReturn = None  # typing.Optional[JobReturnData]
             job_run_metadata = JobRunMetadata(timing=job_timing, return_objs=job_return)
             fractional_times.append(job_run_metadata)
+            phase_timings.append(job_timing)
         phase_name: str = f"phase {multiplier}"
         phase_run_order.append(phase_name)
-        job_run_metadatas[phase_name] = fractional_times
+        phase_run_metadatas[phase_name] = PhaseRunMetadataEntry(
+            timings=phase_timings, reports=[], job_metadatas=fractional_times
+        )
+    phase_run_metadatas["_app"] = PhaseRunMetadataEntry(
+        timings=[], reports=[], job_metadatas=[]
+    )
 
     with io.StringIO() as buf, redirect_stdout(buf):
         system_time_spent: timedelta
         wall_clock_time_saved: timedelta
         system_time_spent, wall_clock_time_saved = report_on_run(
             phase_run_oder=tuple(phase_run_order),
-            job_run_metadatas=job_run_metadatas,
+            phase_run_metadatas=phase_run_metadatas,
             wall_clock_for_runem_main=timedelta(
                 # mimic a value that is slightly larger than the largest single
                 # job in the single phase.

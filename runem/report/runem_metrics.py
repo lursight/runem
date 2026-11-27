@@ -18,6 +18,11 @@ class JobRunMetadata:
     return_objs: JobReturn
 
 
-JobRunTimesByPhase = typing.Dict[PhaseName, typing.List[TimingHierarchy]]
-JobRunReportByPhase = typing.Dict[PhaseName, ReportUrls]
-JobRunMetadatasByPhase = typing.Dict[PhaseName, typing.List[JobRunMetadata]]
+@dataclass(frozen=True)
+class PhaseRunMetadataEntry:
+    timings: typing.List[TimingHierarchy]
+    reports: ReportUrls
+    job_metadatas: typing.List[JobRunMetadata]
+
+
+PhaseRunMetadatas = typing.Dict[PhaseName, PhaseRunMetadataEntry]

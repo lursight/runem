@@ -15,6 +15,7 @@ from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
+from runem.report.runem_metrics import PhaseRunMetadataEntry
 from runem.runem import (
     MainReturnType,
 )
@@ -229,7 +230,12 @@ DUMMY_FULL_CONFIG_TYPICAL: Config = [
 
 DUMMY_MAIN_RETURN: MainReturnType = (
     gen_dummy_config_metadata(),  # ConfigMetadata,
-    {},  # job_run_metadatas,
+    {
+        "dummy phase 1": PhaseRunMetadataEntry(
+            timings=[], reports=[], job_metadatas=[]
+        ),
+        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
+    },
     IntentionalTestError(),
 )
 DUMMY_CONFIG_METADATA: ConfigMetadata = gen_dummy_config_metadata()
