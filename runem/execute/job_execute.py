@@ -13,10 +13,13 @@ from runem.job.job_return import (
     JobReturn,
 )
 from runem.log import error, log, warn
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
-from runem.report.metrics.timed_job_context import JobTimingContext, timed_job_context
+from runem.report.metrics.timed_hierarchy_context import (
+    TimingHierarchyContext,
+    timed_hierarchy_context,
+)
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.run_command import RunemJobError
 from runem.types.common import FilePathList, JobTags
@@ -67,7 +70,7 @@ def job_execute_inner(
     config_metadata: "ConfigMetadata",
     file_lists: FilePathListLookup,
     metadata: HookArgs.HookData | None,
-) -> typing.Tuple[JobTiming, JobReturn]:
+) -> typing.Tuple[TimingHierarchy, JobReturn]:
     """Wrapper for running a job inside a sub-process.
 
     Returns the time information and any reports the job generated
@@ -88,12 +91,12 @@ def job_execute_inner(
         # guard for direct executor and hook calls that do not pass through preflight.
         if not config_metadata.args.silent:
             warn(f"skipping job '{label}', no files for job")
-        return JobTiming(
-            job=TimeEntry(
+        return TimingHierarchy(
+            total=TimeEntry(
                 label=f"{label}: no files!",
                 info=TimeInfo(start=0, end=0),
             ),
-            commands=[],
+            children=[],
         ), None
 
     job_ctx: JobContextConfig | None = job_config.get("ctx", None)
@@ -102,11 +105,11 @@ def job_execute_inner(
     else:
         os.chdir(root_path)
 
-    job_time_ctx: JobTimingContext
-    with timed_job_context(label) as job_time_ctx:
+    job_time_ctx: TimingHierarchyContext
+    with timed_hierarchy_context(label) as job_time_ctx:
         if config_metadata.args.verbose:
             log(f"job: running: '{label}'")
-        record_sub_job_time: RecordTimeEntryFn = job_time_ctx.record_sub_job_time_cb
+        record_sub_job_time: RecordTimeEntryFn = job_time_ctx.record_child_time_entry_cb
         reports: JobReturn
         try:
             # Define the common args for all jobs and hooks.
@@ -137,11 +140,9 @@ def job_execute_inner(
             # re-raise
             raise
 
-    job_timing: JobTiming = (
-        job_time_ctx.future.result()
-    )  # JobTiming(job=this_job_timing_data, commands=sub_command_timings)
+    job_timing: TimingHierarchy = job_time_ctx.future.result()
     if config_metadata.args.verbose:
-        log(f"job: DONE: '{label}': {job_timing.job.info.dur}")
+        log(f"job: DONE: '{label}': {job_timing.total.info.dur}")
     return (job_timing, reports)
 
 
@@ -152,7 +153,7 @@ def job_execute(
     config_metadata: "ConfigMetadata",
     file_lists: FilePathListLookup,
     metadata: HookArgs.HookData | None,
-) -> typing.Tuple[JobTiming, JobReturn]:
+) -> typing.Tuple[TimingHierarchy, JobReturn]:
     """Thin-wrapper around job_execute_inner needed for mocking in tests.
 
     Needed for faster tests.

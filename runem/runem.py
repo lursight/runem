@@ -51,8 +51,8 @@ from runem.filter.filter_jobs import filter_jobs
 from runem.job.job import Job
 from runem.job.job_return import JobReturn
 from runem.log import error, log, warn
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
 from runem.report.runem_metrics import (
@@ -404,12 +404,12 @@ def _record_jobs_without_files(
     for phase, phase_jobs in jobs_without_files.items():
         for job in phase_jobs:
             label = Job.get_job_name(job)
-            no_files_timing = JobTiming(
-                job=TimeEntry(
+            no_files_timing = TimingHierarchy(
+                total=TimeEntry(
                     label=f"{label}: no files!",
                     info=TimeInfo(start=0, end=0),
                 ),
-                commands=[],
+                children=[],
             )
             job_run_metadatas[phase].append((no_files_timing, None))
 
@@ -466,12 +466,12 @@ def _main(
     end = timer()
 
     job_run_metadatas: JobRunMetadatasByPhase = defaultdict(list)
-    pre_build_time = JobTiming(
-        job=TimeEntry(
+    pre_build_time = TimingHierarchy(
+        total=TimeEntry(
             label="pre-build",
             info=TimeInfo(start=start, end=end),
         ),
-        commands=[],
+        children=[],
     )
     job_run_metadatas["_app"].append((pre_build_time, None))
     _record_jobs_without_files(jobs_without_files, job_run_metadatas)
@@ -488,12 +488,12 @@ def _main(
 
     end = timer()
 
-    phase_run_timing = JobTiming(
-        job=TimeEntry(
+    phase_run_timing = TimingHierarchy(
+        total=TimeEntry(
             label="run-phases",
             info=TimeInfo(start=start, end=end),
         ),
-        commands=[],
+        children=[],
     )
     phase_run_report: JobReturn = None
     phase_run_metadata: JobRunMetadata = (phase_run_timing, phase_run_report)
