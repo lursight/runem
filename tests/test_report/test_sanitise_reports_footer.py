@@ -31,7 +31,7 @@ def test_sanitise_reports_footer_removes_all_bar_chars_2() -> None:
                 children=[],
             )
             job_return: JobReturn = None  # typing.Optional[JobReturnData]
-            job_run_metadata: JobRunMetadata = (job_timing, job_return)
+            job_run_metadata = JobRunMetadata(timing=job_timing, return_objs=job_return)
             fractional_times.append(job_run_metadata)
         phase_name: str = f"phase {multiplier}"
         phase_run_order.append(phase_name)

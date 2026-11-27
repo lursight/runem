@@ -39,10 +39,10 @@ def test_report_on_run_basic_call() -> None:
         children=[],
     )
     job_return: JobReturn = None  # typing.Optional[JobReturnData]
-    job_run_metadata_1: JobRunMetadata = (job_timing_1, job_return)
-    job_run_metadata_2: JobRunMetadata = (job_timing_2, job_return)
-    job_run_metadata_3: JobRunMetadata = (job_timing_3, job_return)
-    job_run_metadata_4: JobRunMetadata = (job_timing_4, job_return)
+    job_run_metadata_1 = JobRunMetadata(timing=job_timing_1, return_objs=job_return)
+    job_run_metadata_2 = JobRunMetadata(timing=job_timing_2, return_objs=job_return)
+    job_run_metadata_3 = JobRunMetadata(timing=job_timing_3, return_objs=job_return)
+    job_run_metadata_4 = JobRunMetadata(timing=job_timing_4, return_objs=job_return)
     job_run_metadatas: JobRunMetadatasByPhase = {
         "phase 1": [
             job_run_metadata_1,
@@ -104,9 +104,9 @@ def test_report_on_run_reports() -> None:
         total=_time_entry("another job 3", timedelta(seconds=2)),
         children=[],
     )
-    job_run_metadata_1: JobRunMetadata = (job_timing_1, job_return_1)
-    job_run_metadata_2: JobRunMetadata = (job_timing_2, job_return_2)
-    job_run_metadata_3: JobRunMetadata = (job_timing_3, job_return_2)
+    job_run_metadata_1 = JobRunMetadata(timing=job_timing_1, return_objs=job_return_1)
+    job_run_metadata_2 = JobRunMetadata(timing=job_timing_2, return_objs=job_return_2)
+    job_run_metadata_3 = JobRunMetadata(timing=job_timing_3, return_objs=job_return_2)
     job_run_metadatas: JobRunMetadatasByPhase = {
         "phase 1": [
             job_run_metadata_1,

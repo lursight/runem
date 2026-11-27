@@ -411,7 +411,9 @@ def _record_jobs_without_files(
                 ),
                 children=[],
             )
-            job_run_metadatas[phase].append((no_files_timing, None))
+            job_run_metadatas[phase].append(
+                JobRunMetadata(timing=no_files_timing, return_objs=None)
+            )
 
 
 def _main(
@@ -473,7 +475,9 @@ def _main(
         ),
         children=[],
     )
-    job_run_metadatas["_app"].append((pre_build_time, None))
+    job_run_metadatas["_app"].append(
+        JobRunMetadata(timing=pre_build_time, return_objs=None)
+    )
     _record_jobs_without_files(jobs_without_files, job_run_metadatas)
 
     start = timer()
@@ -496,7 +500,9 @@ def _main(
         children=[],
     )
     phase_run_report: JobReturn = None
-    phase_run_metadata: JobRunMetadata = (phase_run_timing, phase_run_report)
+    phase_run_metadata = JobRunMetadata(
+        timing=phase_run_timing, return_objs=phase_run_report
+    )
     job_run_metadatas["_app"].append(phase_run_metadata)
     return config_metadata, job_run_metadatas, failure_exception
 

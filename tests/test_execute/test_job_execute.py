@@ -21,6 +21,7 @@ from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
+from runem.report.runem_metrics import JobRunMetadata
 from runem.types.filters import FilePathListLookup
 from runem.types.runem_config import JobConfig, PhaseGroupedJobs
 from tests.utils.gen_dummy_config_metadata import gen_dummy_config_metadata
@@ -375,12 +376,13 @@ def test_job_execute_inner_returns_typed_job_and_command_timings() -> None:
     file_lists: FilePathListLookup = defaultdict(list)
     file_lists["dummy tag"] = [__file__]
 
-    job_timing: TimingHierarchy
-    reports: JobReturn
-    job_timing, reports = job_execute_inner(
+    job_run_metadata = job_execute_inner(
         job_config, config_metadata, file_lists, metadata=None
     )
 
+    assert isinstance(job_run_metadata, JobRunMetadata)
+    job_timing: TimingHierarchy = job_run_metadata.timing
+    reports: JobReturn = job_run_metadata.return_objs
     assert isinstance(job_timing, TimingHierarchy)
     assert job_timing.total.label == "records timings"
     assert job_timing.total.info.dur == timedelta(0)
@@ -407,12 +409,13 @@ def test_job_execute_inner_returns_typed_timing_when_no_files() -> None:
         "when": {"phase": "edit", "tags": {"dummy tag"}},
     }
 
-    job_timing: TimingHierarchy
-    reports: JobReturn
-    job_timing, reports = job_execute_inner(
+    job_run_metadata = job_execute_inner(
         job_config, config_metadata, defaultdict(list), metadata=None
     )
 
+    assert isinstance(job_run_metadata, JobRunMetadata)
+    job_timing: TimingHierarchy = job_run_metadata.timing
+    reports: JobReturn = job_run_metadata.return_objs
     assert isinstance(job_timing, TimingHierarchy)
     assert job_timing.total == TimeEntry(
         label="no files: no files!",
