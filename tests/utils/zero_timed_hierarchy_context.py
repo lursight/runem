@@ -16,10 +16,18 @@ def zero_timed_hierarchy_context(
 ) -> typing.Generator[TimingHierarchyContext, None, None]:
     """Keep job timing fixed at zero and preserve recorded command entries."""
     command_timings: typing.List[TimeEntry] = []
+    child_trees: typing.List[TimingHierarchy] = []
     timing_future: Future[TimingHierarchy] = Future()
 
-    def record_command(label: str, time_info: TimeInfo) -> None:
-        command_timings.append(TimeEntry(label=label, info=time_info))
+    def record_command(
+        label: str,
+        time_info: typing.Optional[TimeInfo] = None,
+        sub_tree: typing.Optional[TimingHierarchy] = None,
+    ) -> None:
+        if time_info is not None:
+            command_timings.append(TimeEntry(label=label, info=time_info))
+        if sub_tree is not None:
+            child_trees.append(sub_tree)
 
     timing_context = TimingHierarchyContext(
         future=timing_future,
@@ -35,5 +43,6 @@ def zero_timed_hierarchy_context(
                     info=TimeInfo(start=0, end=0),
                 ),
                 children=command_timings,
+                sub_trees=child_trees,
             )
         )

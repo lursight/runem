@@ -3,8 +3,8 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from runem.report.metrics.time_entry import TimedEntries, TimeEntry
-from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
+from runem.report.metrics.time_child_recorder import RecordTimeChildFn
+from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timed_context import timed_context
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
@@ -20,21 +20,30 @@ class TimingHierarchyContext:
     """
 
     future: Future[TimingHierarchy]
-    record_child_time_entry_cb: RecordTimeEntryFn
+    record_child_time_entry_cb: RecordTimeChildFn
 
 
 @contextmanager
 def timed_hierarchy_context(
     label: str,
 ) -> typing.Generator[TimingHierarchyContext, None, None]:
-    child_timing_entries: TimedEntries = []
+    """Records sub-timings and returns a new TimingHierarchy on __exit__."""
+    child_timing_entries: typing.List[TimeEntry] = []
+    child_timing_hierarchies: typing.List[TimingHierarchy] = []
 
-    def _record_child_time_entry(label: str, time_info: TimeInfo) -> None:
+    def _record_child_time_entry(
+        label: str,
+        time_info: typing.Optional[TimeInfo] = None,
+        sub_tree: typing.Optional[TimingHierarchy] = None,
+    ) -> None:
         """Record timing information for sub-commands/tasks, atomically.
 
         For example inside of run_command() calls
         """
-        child_timing_entries.append(TimeEntry(label=label, info=time_info))
+        if time_info is not None:
+            child_timing_entries.append(TimeEntry(label=label, info=time_info))
+        if sub_tree is not None:
+            child_timing_hierarchies.append(sub_tree)
 
     timed_hierarchy_ctx = TimingHierarchyContext(
         future=Future(),
@@ -51,6 +60,8 @@ def timed_hierarchy_context(
             time_info: TimeInfo = time_info_future.result()
             time_entry = TimeEntry(label=label, info=time_info)
             root_node_timing = TimingHierarchy(
-                total=time_entry, children=child_timing_entries
+                total=time_entry,
+                children=child_timing_entries,
+                sub_trees=child_timing_hierarchies,
             )
             timed_hierarchy_ctx.future.set_result(root_node_timing)

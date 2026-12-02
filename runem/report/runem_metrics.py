@@ -18,11 +18,12 @@ class JobRunMetadata:
     return_objs: JobReturn
 
 
-@dataclass(frozen=True)
+@dataclass
 class PhaseRunMetadataEntry:
     timings: typing.List[TimingHierarchy]
     reports: ReportUrls
     job_metadatas: typing.List[JobRunMetadata]
+    phase_timing: typing.Optional[TimingHierarchy] = None
 
 
 PhaseRunMetadatas = typing.Dict[PhaseName, PhaseRunMetadataEntry]

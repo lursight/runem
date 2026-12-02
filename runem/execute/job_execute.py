@@ -98,6 +98,7 @@ def job_execute_inner(
                     label=f"{label}: no files!",
                     info=TimeInfo(start=0, end=0),
                 ),
+                sub_trees=[],
                 children=[],
             ),
             return_objs=None,

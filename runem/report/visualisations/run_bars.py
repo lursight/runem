@@ -5,7 +5,7 @@ import typing
 from datetime import timedelta
 
 from runem.log import log
-from runem.report.metrics.time_entry import TimedEntries
+from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.runem_metrics import PhaseRunMetadatas
 from runem.types.common import OrderedPhases, PhaseName
@@ -63,8 +63,15 @@ def plot_run_bars(
         phase_branch = " ├" if phase_is_not_last else " └"
         phase_prefix = " │" if phase_is_not_last else "  "
         phase_start_index = len(labels)
+        phase_timing = phase_run_metadatas[phase].phase_timing
+        # Keep the existing chart usable for metadata built before phase trees existed.
+        job_timings = (
+            phase_timing.sub_trees
+            if phase_timing is not None
+            else phase_run_metadatas[phase].timings
+        )
         phase_job_time = _gen_jobs_report(
-            phase, labels, times, phase_prefix, phase_run_metadatas[phase].timings
+            phase, labels, times, phase_prefix, job_timings
         )
         labels.insert(phase_start_index, f"{phase_branch}{phase} (user-time)")
         times.insert(phase_start_index, phase_job_time.total_seconds())
@@ -113,7 +120,7 @@ def _gen_jobs_report(
         times.append(job_duration.total_seconds())
         job_time_sum += job_duration
 
-        command_timings: TimedEntries = job_timing.children
+        command_timings: typing.List[TimeEntry] = job_timing.children
         if len(command_timings) <= 1:
             continue
         for command_index, command_timing in enumerate(command_timings):

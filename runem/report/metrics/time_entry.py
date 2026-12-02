@@ -8,7 +8,6 @@ TimedEntry is designed:
           - other data-lookups.
 """
 
-import typing
 from dataclasses import dataclass
 
 from runem.report.metrics.timing_info import TimeInfo
@@ -27,6 +26,3 @@ class TimeEntry:
 
     label: str
     info: TimeInfo
-
-
-TimedEntries = typing.List[TimeEntry]
