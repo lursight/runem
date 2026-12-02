@@ -1865,3 +1865,30 @@ def test_main_handles_no_files(
     mock_find_files.assert_not_called()
     mock_load_config_for_run.assert_called_once_with([])
     assert runem_stdout == [""]
+
+
+def test_main_handles_phases_skipped_after_failure() -> None:
+    args = Namespace(
+        verbose=False,
+        silent=False,
+        check_modified_files=False,
+        check_head_files=False,
+        git_since_branch=None,
+        show_spinner=False,
+        tags_given_on_cli=False,
+        jobs_given_on_cli=False,
+    )
+    config_metadata = ConfigMetadata(pathlib.Path(__file__), args)
+    config_metadata.phases = ("phase one", "phase two")
+
+    with (
+        patch("runem.runem._load_config_for_run", return_value=config_metadata),
+        patch(
+            "runem.runem._process_jobs_by_phase", return_value=IntentionalTestError()
+        ),
+    ):
+        _, phase_metadata, failure = _main([])
+
+    assert isinstance(failure, IntentionalTestError)
+    assert phase_metadata["phase one"].phase_timing is None
+    assert phase_metadata["phase two"].phase_timing is None

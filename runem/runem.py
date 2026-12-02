@@ -49,9 +49,9 @@ from runem.execute.job_execute import job_execute
 from runem.filter.files import find_files
 from runem.filter.filter_jobs import filter_jobs
 from runem.job.job import Job
-from runem.job.job_return import JobReturn
 from runem.log import error, log, warn
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timed_hierarchy_context import timed_hierarchy_context
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
@@ -231,26 +231,34 @@ def _process_jobs_by_phase(
     returns the exception, if any thrown during run.
     """
     for phase in config_metadata.phases:
-        jobs = filtered_jobs_by_phase[phase]
-        if not jobs:
-            # As previously reported, no jobs for this phase
-            continue
+        this_phase_metadata: PhaseRunMetadataEntry = in_out_phase_run_metadata[phase]
+        with timed_hierarchy_context(phase) as phase_time_ctx:
+            jobs = filtered_jobs_by_phase[phase]
+            failure_exception: typing.Optional[RunemJobError] = None
+            if jobs:
+                if config_metadata.args.verbose:
+                    log(f"Running Phase {phase}")
 
-        if config_metadata.args.verbose:
-            log(f"Running Phase {phase}")
-
-        failure_exception: typing.Optional[RunemJobError] = _process_jobs(
-            config_metadata,
-            file_lists,
-            in_out_phase_run_metadata[phase],
-            phase,
-            jobs,
-            show_spinner,
-        )
+                failure_exception = _process_jobs(
+                    config_metadata,
+                    file_lists,
+                    this_phase_metadata,
+                    phase,
+                    jobs,
+                    show_spinner,
+                )
+            for job_timing in this_phase_metadata.timings:
+                phase_time_ctx.record_child_time_entry_cb(
+                    job_timing.total.label,
+                    sub_tree=job_timing,
+                )
+        this_phase_metadata.phase_timing = phase_time_ctx.future.result()
         if failure_exception is not None:
             if config_metadata.args.verbose:
                 error(f"running phase {phase}: aborting run")
             return failure_exception
+
+    assert in_out_phase_run_metadata
 
     # ALl phases completed aok.
     return None
@@ -492,30 +500,22 @@ def _main(
     phase_runs_metadata["_app"].timings.append(pre_build_time)
     _record_jobs_without_files(jobs_without_files, phase_runs_metadata)
 
-    start = timer()
+    with timed_hierarchy_context("run-phases") as run_phases_timing_ctx:
+        failure_exception: typing.Optional[RunemJobError] = _process_jobs_by_phase(
+            config_metadata,
+            file_lists,
+            filtered_jobs_by_phase,
+            phase_runs_metadata,
+            show_spinner=config_metadata.args.show_spinner,
+        )
+        for phase in config_metadata.phases:
+            phase_timing = phase_runs_metadata[phase].phase_timing
+            if phase_timing is not None:
+                run_phases_timing_ctx.record_child_time_entry_cb(
+                    phase, sub_tree=phase_timing
+                )
 
-    failure_exception: typing.Optional[RunemJobError] = _process_jobs_by_phase(
-        config_metadata,
-        file_lists,
-        filtered_jobs_by_phase,
-        phase_runs_metadata,
-        show_spinner=config_metadata.args.show_spinner,
-    )
-
-    end = timer()
-
-    phase_run_timing = TimingHierarchy(
-        total=TimeEntry(
-            label="run-phases",
-            info=TimeInfo(start=start, end=end),
-        ),
-        children=[],
-    )
-    phase_run_report: JobReturn = None
-    phase_run_overview = JobRunMetadata(
-        timing=phase_run_timing, return_objs=phase_run_report
-    )
-    phase_runs_metadata["_app"].job_metadatas.append(phase_run_overview)
+    phase_run_timing: TimingHierarchy = run_phases_timing_ctx.future.result()
     phase_runs_metadata["_app"].timings.append(phase_run_timing)
     return config_metadata, phase_runs_metadata, failure_exception
 
@@ -526,14 +526,15 @@ def timed_main(argv: typing.List[str]) -> None:
     IMPORTANT: this should remain a lightweight wrapper around _main() so that timings
                are representative.
     """
-    start = timer()
-    config_metadata: ConfigMetadata
-    job_run_metadatas: PhaseRunMetadatas
-    failure_exception: typing.Optional[RunemJobError]
-    config_metadata, job_run_metadatas, failure_exception = _main(argv)
-    phase_run_oder: OrderedPhases = config_metadata.phases
-    end = timer()
-    time_taken: timedelta = timedelta(seconds=end - start)
+    with timed_hierarchy_context("_app") as app_timing_ctx:
+        config_metadata: ConfigMetadata
+        job_run_metadatas: PhaseRunMetadatas
+        failure_exception: typing.Optional[RunemJobError]
+        config_metadata, job_run_metadatas, failure_exception = _main(argv)
+        phase_run_oder: OrderedPhases = config_metadata.phases
+
+    app_timing: TimingHierarchy = app_timing_ctx.future.result()
+    time_taken: timedelta = app_timing.total.info.dur
     wall_clock_time_saved: timedelta
     system_time_spent: timedelta
     system_time_spent, wall_clock_time_saved = report_on_run(

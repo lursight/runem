@@ -3,9 +3,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timed_hierarchy_context import timed_hierarchy_context
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
+from tests.utils.zero_timed_hierarchy_context import zero_timed_hierarchy_context
 
 
 def test_timed_hierarchy_context_records_job_and_sub_command_timings() -> None:
@@ -47,3 +49,18 @@ def test_timed_hierarchy_context_handles_timing_context_entry_failure() -> None:
         timed_context = timed_hierarchy_context("build")
         with pytest.raises(RuntimeError, match="clock failed"):
             timed_context.__enter__()
+
+
+def test_zero_timed_context_records_nested_trees_and_empty_callbacks() -> None:
+    job_timing = TimingHierarchy(
+        total=TimeEntry(label="job", info=TimeInfo(start=0, end=1)),
+        children=[],
+    )
+
+    with zero_timed_hierarchy_context("phase") as timing_context:
+        timing_context.record_child_time_entry_cb("empty")
+        timing_context.record_child_time_entry_cb("job", sub_tree=job_timing)
+
+    phase_timing = timing_context.future.result()
+    assert phase_timing.children == []
+    assert phase_timing.sub_trees == [job_timing]
