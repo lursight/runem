@@ -4,13 +4,25 @@ These support the timing tree-graphs and similar.
 """
 
 import typing
+from dataclasses import dataclass
 
 from runem.job.job_return import JobReturn
-from runem.report.metrics.job_run_timing import JobTiming
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.report_url import ReportUrls
 from runem.types.common import PhaseName
 
-JobRunMetadata = typing.Tuple[JobTiming, JobReturn]
-JobRunTimesByPhase = typing.Dict[PhaseName, typing.List[JobTiming]]
-JobRunReportByPhase = typing.Dict[PhaseName, ReportUrls]
-JobRunMetadatasByPhase = typing.Dict[PhaseName, typing.List[JobRunMetadata]]
+
+@dataclass(frozen=True)
+class JobRunMetadata:
+    timing: TimingHierarchy
+    return_objs: JobReturn
+
+
+@dataclass
+class PhaseRunMetadataEntry:
+    reports: ReportUrls
+    job_metadatas: typing.List[JobRunMetadata]
+    phase_timing: typing.Optional[TimingHierarchy] = None
+
+
+PhaseRunMetadatas = typing.Dict[PhaseName, PhaseRunMetadataEntry]

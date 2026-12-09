@@ -13,7 +13,7 @@ from runem.hook.hook_manager import HookManager
 from runem.hook.hook_name import HookName
 from runem.hook.specs.on_exit import on_exit_hook
 from runem.types.runem_config import HookConfig, Hooks, PhaseGroupedJobs
-from tests.utils.zero_timed_job_context import zero_timed_job_context
+from tests.utils.zero_timed_hierarchy_context import zero_timed_hierarchy_context
 
 # pylint: disable=protected-access
 
@@ -71,7 +71,10 @@ def hook_manager_fixture(
 
 @pytest.fixture(name="zero_job_timing", autouse=True)
 def zero_job_timing_fixture() -> typing.Generator[None, None, None]:
-    with patch("runem.execute.job_execute.timed_job_context", zero_timed_job_context):
+    with patch(
+        "runem.execute.job_execute.timed_hierarchy_context",
+        zero_timed_hierarchy_context,
+    ):
         yield
 
 

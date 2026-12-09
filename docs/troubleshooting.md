@@ -1,18 +1,5 @@
 # Troubleshooting & Known issues
 
-## I don't see bar graph timing reports
-
-We don't specify it in the output to reduce dependency installation for ci/cd. We may
-change this decision, especially as `halo` is a first-order dependency now.
-
-### Install termplotlib
-
-install `termplotlib`
-
-```sh
-python3 -m pip install termplotlib
-```
-
 ## I can't specify a dependency
 
 Outside of `phases` we don't, yet, support direct dependency-chaining between tasks. We

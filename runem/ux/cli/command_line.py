@@ -175,21 +175,31 @@ class RunemArgsParse:
         # NOTE: this will be added to in the 2nd phase, causing an
         #       print-help-and-exit action (argparse's default `help` action)
         self._help_args_group = self._parser.add_argument_group(
-            title="help and ux",
-            description="Options that give access to information on project specifics",
+            title="help",
+            description="Help and version information",
+        )
+        ux_args_group = self._parser.add_argument_group(
+            title="ux",
+            description="Terminal display and diagnostic options",
+        )
+        logging_args_group = self._parser.add_argument_group(
+            title="logging",
+            description="Control Runem's log output",
+        )
+        filters_args_group = self._parser.add_argument_group(
+            title="filters",
+            description="Choose which files and jobs Runem checks",
         )
 
         # Define runem's inbuilt args
         inbuilt_args = self._parser.add_argument_group(
             title="runem inbuilt",
             description=(
-                "Options to control runem itself, "
-                "global file filters, config locations, "
-                "resources to use"
+                "Options to control Runem itself, its config location, and resources"
             ),
         )
 
-        inbuilt_args.add_argument(
+        ux_args_group.add_argument(
             "--call-graphs",
             dest="generate_call_graphs",
             action=argparse.BooleanOptionalAction,
@@ -197,7 +207,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        filters_args_group.add_argument(
             "-f",
             "--modified-files",
             dest="check_modified_files",
@@ -207,7 +217,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        filters_args_group.add_argument(
             "-h",
             "--git-head-files",
             dest="check_head_files",
@@ -216,7 +226,7 @@ class RunemArgsParse:
             default=False,
             required=False,
         )
-        inbuilt_args.add_argument(
+        filters_args_group.add_argument(
             "--always-files",
             dest="always_files",
             help=(
@@ -228,7 +238,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        filters_args_group.add_argument(
             "--git-files-since-branch",
             dest="git_since_branch",
             help=(
@@ -254,6 +264,15 @@ class RunemArgsParse:
             type=int,
         )
 
+        ux_args_group.add_argument(
+            "--gantt",
+            dest="show_gantt",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="show a terminal timeline of phases, jobs, and commands",
+            required=False,
+        )
+
         config_dir: pathlib.Path = _get_config_dir(self._cfg_filepath)
         inbuilt_args.add_argument(
             "--root",
@@ -275,7 +294,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        logging_args_group.add_argument(
             "--silent",
             "-s",
             dest="silent",
@@ -285,7 +304,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        ux_args_group.add_argument(
             "--spinner",
             dest="show_spinner",
             action=argparse.BooleanOptionalAction,
@@ -297,7 +316,7 @@ class RunemArgsParse:
             required=False,
         )
 
-        inbuilt_args.add_argument(
+        logging_args_group.add_argument(
             "--verbose",
             dest="verbose",
             help="runs runem in in verbose mode, and streams jobs stdout/stderr to console",
