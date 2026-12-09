@@ -3,15 +3,30 @@ usage: __main__.py [--call-graphs | --no-call-graphs] [-f | --modified-files | -
 
 Runs the Lursight Lang test-suite
 
-help and ux:
-  Options that give access to information on project specifics
+help:
+  Help and version information
 
   -H, --help            show this help message and exit
 
-runem inbuilt:
-  Options to control runem itself, global file filters, config locations, resources to use
+ux:
+  Terminal display and diagnostic options
 
   --call-graphs, --no-call-graphs
+  --gantt, --no-gantt   also show a terminal timeline of phases, jobs, and commands
+  --spinner, --no-spinner
+                        Whether to show the progress spinner or not. Helps reduce log-spam in ci/cd.
+
+logging:
+  Control Runem's log output
+
+  --silent, --no-silent, -s
+                        Whether to show warning messages or not.
+  --verbose, --no-verbose
+                        runs runem in in verbose mode, and streams jobs stdout/stderr to console
+
+filters:
+  Choose which files and jobs Runem checks
+
   -f, --modified-files, --no-modified-files
                         only use files that have changed
   -h, --git-head-files, --no-git-head-files
@@ -20,18 +35,15 @@ runem inbuilt:
                         list of paths/files to always check (overriding -f/-h), if the path matches the filter regex and if file-paths exist
   --git-files-since-branch GIT_SINCE_BRANCH
                         Get the list of paths/files changed between a branch, e.g., since 'origin/main'. Useful for checking files changed before pushing.
+
+runem inbuilt:
+  Options to control Runem itself, its config location, and resources
+
   --procs PROCS, -j PROCS
                         the number of concurrent test jobs to run, -1 runs all test jobs at the same time ([TEST_REPLACED_CORES] cores available)
-  --gantt, --no-gantt   also show a terminal timeline of phases, jobs, and commands
   --root ROOT_PATH      which dir to use as the base-dir for testing, defaults to directory containing the config '[TEST_REPLACED_DIR]'
   --root-show, --no-root-show
                         show the root-path of runem and exit
-  --silent, --no-silent, -s
-                        Whether to show warning messages or not.
-  --spinner, --no-spinner
-                        Whether to show the progress spinner or not. Helps reduce log-spam in ci/cd.
-  --verbose, --no-verbose
-                        runs runem in in verbose mode, and streams jobs stdout/stderr to console
   --version, --no-version, -v
                         show the version of runem and exit
 
