@@ -1,6 +1,7 @@
 import io
 from contextlib import redirect_stdout
 from datetime import timedelta
+from unittest.mock import patch
 
 from runem.job.job_return import JobReturn
 from runem.report.metrics.time_entry import TimeEntry
@@ -152,3 +153,31 @@ def test_report_on_run_reports() -> None:
         "runem: report: dummy report label: /dummy/report/url",
         "",
     ]
+
+
+def test_report_on_run_shows_gantt_only_when_requested_with_timing() -> None:
+    app_timing = TimingHierarchy(
+        total=_time_entry("_app", timedelta(seconds=1)),
+        children=[],
+    )
+    empty_reports: PhaseRunMetadatas = {}
+
+    with (
+        patch(
+            "runem.report.report_on_run.plot_run_bars",
+            return_value=(timedelta(), timedelta()),
+        ),
+        patch("runem.report.report_on_run.plot_run_gantt") as plot_gantt,
+    ):
+        report_on_run((), empty_reports, timedelta(), show_gantt=True)
+        plot_gantt.assert_not_called()
+
+        report_on_run(
+            (),
+            empty_reports,
+            timedelta(),
+            app_timing=app_timing,
+            show_gantt=True,
+        )
+
+        plot_gantt.assert_called_once_with(app_timing)

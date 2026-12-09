@@ -18,6 +18,18 @@ def test_root_path_arg(tmp_path: Path) -> None:
     assert parse.args.root_path == dummy_runem_cfg.parent
 
 
+def test_gantt_flag_is_opt_in(tmp_path: Path) -> None:
+    parse = RunemArgsParse(tmp_path / ".runem.yml")
+
+    parse.parse_early([])
+    assert parse.args is not None
+    assert parse.args.show_gantt is False
+
+    parse.parse_early(["runem", "--gantt"])
+    assert parse.args is not None
+    assert parse.args.show_gantt is True
+
+
 @pytest.mark.xfail
 def test_expected_failure_for_root_path_cli_arg() -> None:
     """FIXME!
