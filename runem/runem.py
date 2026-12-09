@@ -544,7 +544,7 @@ def timed_main(argv: typing.List[str]) -> None:
         job_run_metadatas,
         time_taken,
         app_timing,
-        show_gantt=getattr(config_metadata.args, "show_gantt", False),
+        show_gantt=getattr(config_metadata.args, "show_gantt", True),
     )
     message: str = "[green bold]DONE[/green bold]: runem took"
     if failure_exception:

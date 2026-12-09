@@ -64,7 +64,6 @@
     "setuptools", // python module
     "stefanzweifel", // the author of the temnplate used for runem's github
     "subdirs", // portmanteau or sub-directories
-    "termplotlib", // python module for graphing on the terminal
     "venv", // abreviation of virtual-env
     "virtualenv", // python module for managing virtual-environments
     "xdist" // a multi-threading util used to run pytest faster, concurrently

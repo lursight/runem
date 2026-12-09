@@ -127,10 +127,6 @@ def test_runem_basic_with_config(
 
     assert runem_stdout == [
         "runem: reports:",
-        "runem (total wall-clock)  [<float>]",
-        "├runem.pre-build          [<float>]",
-        "└runem.run-phases         [<float>]",
-        " └mock phase (user-time)  [<float>]",
         "runem: DONE: runem took: <float>, saving you <float>, without runem you "
         "would have waited <float>",
         "",
@@ -178,10 +174,6 @@ def test_runem_basic_with_config_no_options(
         runem_stdout = buf.getvalue()
         assert sanitise_reports_footer(runem_stdout) == [
             "runem: reports:",
-            "runem (total wall-clock)  [<float>]",
-            "├runem.pre-build          [<float>]",
-            "└runem.run-phases         [<float>]",
-            " └mock phase (user-time)  [<float>]",
             "runem: DONE: runem took: <float>, saving you <float>, without runem you "
             "would have waited <float>",
             "",
