@@ -7,10 +7,8 @@ from runem.report.report_url import ReportUrlInfo, ReportUrls
 from runem.report.runem_metrics import (
     PhaseRunMetadatas,
 )
-from runem.report.visualisations.run_bars import (
-    plot_run_bars,
-)
 from runem.report.visualisations.run_gantt import plot_run_gantt
+from runem.report.visualisations.timing_filter import non_zero_duration_timings
 from runem.types.common import OrderedPhases
 
 
@@ -36,7 +34,7 @@ def report_on_run(
     phase_run_metadatas: PhaseRunMetadatas,
     wall_clock_for_runem_main: timedelta,
     app_timing: typing.Optional[TimingHierarchy] = None,
-    show_gantt: bool = False,
+    show_gantt: bool = True,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Generate high-level reports AND prints out any reports returned by jobs.
 
@@ -44,13 +42,20 @@ def report_on_run(
     """
     log("reports:")
 
-    # Now plot the times on the terminal to give a visual report of the timing.
-    time_metrics: typing.Tuple[timedelta, timedelta] = plot_run_bars(
-        wall_clock_for_runem_main=wall_clock_for_runem_main,
-        phase_run_order=phase_run_oder,
-        phase_run_metadatas=phase_run_metadatas,
-        app_timing=app_timing,
-    )
+    # Keep summary metrics independent of the visualisation implementation.
+    system_time_spent = timedelta()
+    for phase in phase_run_oder:
+        phase_timing = phase_run_metadatas[phase].phase_timing
+        if phase_timing is None:
+            continue
+        system_time_spent += sum(
+            (
+                timing.total.info.dur
+                for timing in non_zero_duration_timings(phase_timing.sub_trees)
+            ),
+            timedelta(),
+        )
+    wall_clock_time_saved = system_time_spent - wall_clock_for_runem_main
     if show_gantt and app_timing is not None:
         plot_run_gantt(app_timing)
 
@@ -60,4 +65,4 @@ def report_on_run(
     # Return the key metrics for runem, the system vs wall-clock time saved to
     # the user
     # TODO: write this to disk
-    return time_metrics
+    return system_time_spent, wall_clock_time_saved

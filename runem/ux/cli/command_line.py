@@ -268,8 +268,8 @@ class RunemArgsParse:
             "--gantt",
             dest="show_gantt",
             action=argparse.BooleanOptionalAction,
-            default=False,
-            help="also show a terminal timeline of phases, jobs, and commands",
+            default=True,
+            help="show a terminal timeline of phases, jobs, and commands",
             required=False,
         )
 

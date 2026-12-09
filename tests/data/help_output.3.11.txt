@@ -12,7 +12,7 @@ ux:
   Terminal display and diagnostic options
 
   --call-graphs, --no-call-graphs
-  --gantt, --no-gantt   also show a terminal timeline of phases, jobs, and commands
+  --gantt, --no-gantt   show a terminal timeline of phases, jobs, and commands
   --spinner, --no-spinner
                         Whether to show the progress spinner or not. Helps reduce log-spam in ci/cd.
 

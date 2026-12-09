@@ -77,20 +77,7 @@ def test_report_on_run_basic_call() -> None:
             ),
         )
         run_command_stdout = buf.getvalue()
-    assert run_command_stdout.split("\n") == [
-        "runem: reports:",
-        "runem (total wall-clock)  [1000.500000]  ████████████████████████████████",
-        (
-            " └phase 1 (user-time)     [1252.001001]  "
-            "░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░"
-        ),
-        "  ├job label 2            [1000.001001]  ████████████████████████████████",
-        "  │├sub1 (+)              [ 500.000000]  ················",
-        "  │└sub2 (+)              [ 500.000000]  ················",
-        "  ├another job 3          [   2.000000]  ▏",
-        "  └another job 4          [ 250.000000]  ████████",
-        "",
-    ]
+    assert run_command_stdout.split("\n") == ["runem: reports:", ""]
     # this floating-point comparison should be problematic but its' working for
     # now... for now.
     assert wall_clock_time_saved.total_seconds() == 251.501001
@@ -140,22 +127,12 @@ def test_report_on_run_reports() -> None:
         run_command_stdout = buf.getvalue()
     assert run_command_stdout.split("\n") == [
         "runem: reports:",
-        "runem (total wall-clock)  [   0.000000]",
-        (
-            " └phase 1 (user-time)     [1002.001001]  "
-            "░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░"
-        ),
-        (
-            "  ├job label 2            [1000.001001]  "
-            "███████████████████████████████████████▉"
-        ),
-        "  └another job 3          [   2.000000]  ▏",
         "runem: report: dummy report label: /dummy/report/url",
         "",
     ]
 
 
-def test_report_on_run_shows_gantt_only_when_requested_with_timing() -> None:
+def test_report_on_run_shows_gantt_by_default_when_timing_is_available() -> None:
     app_timing = TimingHierarchy(
         total=_time_entry("_app", timedelta(seconds=1)),
         children=[],
@@ -163,13 +140,9 @@ def test_report_on_run_shows_gantt_only_when_requested_with_timing() -> None:
     empty_reports: PhaseRunMetadatas = {}
 
     with (
-        patch(
-            "runem.report.report_on_run.plot_run_bars",
-            return_value=(timedelta(), timedelta()),
-        ),
         patch("runem.report.report_on_run.plot_run_gantt") as plot_gantt,
     ):
-        report_on_run((), empty_reports, timedelta(), show_gantt=True)
+        report_on_run((), empty_reports, timedelta())
         plot_gantt.assert_not_called()
 
         report_on_run(
@@ -177,7 +150,9 @@ def test_report_on_run_shows_gantt_only_when_requested_with_timing() -> None:
             empty_reports,
             timedelta(),
             app_timing=app_timing,
-            show_gantt=True,
         )
-
+        plot_gantt.assert_called_once_with(app_timing)
+        report_on_run(
+            (), empty_reports, timedelta(), app_timing=app_timing, show_gantt=False
+        )
         plot_gantt.assert_called_once_with(app_timing)
