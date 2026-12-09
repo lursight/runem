@@ -18,6 +18,12 @@ from runem.report.metrics.timing_info import TimeInfo
 def timed_context() -> typing.Generator[Future[TimeInfo], None, None]:
     """Context-manager that captures TimeInfo for the context-window.
 
+    The stored endpoints are absolute, raw ``timeit.default_timer`` readings, not
+    wall-clock timestamps or run-relative offsets. They are meaningful for elapsed-time
+    calculations in the same clock domain; callers needing a timeline should
+    subtract a shared run origin, and must not compare readings from separate
+    machines without an explicit clock mapping.
+
     Example use:
         with timed_context() as time_info_future:
             # .. do work
