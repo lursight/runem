@@ -540,7 +540,11 @@ def timed_main(argv: typing.List[str]) -> None:
     wall_clock_time_saved: timedelta
     system_time_spent: timedelta
     system_time_spent, wall_clock_time_saved = report_on_run(
-        phase_run_oder, job_run_metadatas, time_taken, app_timing
+        phase_run_oder,
+        job_run_metadatas,
+        time_taken,
+        app_timing,
+        show_gantt=getattr(config_metadata.args, "show_gantt", False),
     )
     message: str = "[green bold]DONE[/green bold]: runem took"
     if failure_exception:

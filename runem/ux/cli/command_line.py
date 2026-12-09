@@ -254,6 +254,15 @@ class RunemArgsParse:
             type=int,
         )
 
+        inbuilt_args.add_argument(
+            "--gantt",
+            dest="show_gantt",
+            action=argparse.BooleanOptionalAction,
+            default=False,
+            help="also show a terminal timeline of phases, jobs, and commands",
+            required=False,
+        )
+
         config_dir: pathlib.Path = _get_config_dir(self._cfg_filepath)
         inbuilt_args.add_argument(
             "--root",

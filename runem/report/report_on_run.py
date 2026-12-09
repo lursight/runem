@@ -10,6 +10,7 @@ from runem.report.runem_metrics import (
 from runem.report.visualisations.run_bars import (
     plot_run_bars,
 )
+from runem.report.visualisations.run_gantt import plot_run_gantt
 from runem.types.common import OrderedPhases
 
 
@@ -35,6 +36,7 @@ def report_on_run(
     phase_run_metadatas: PhaseRunMetadatas,
     wall_clock_for_runem_main: timedelta,
     app_timing: typing.Optional[TimingHierarchy] = None,
+    show_gantt: bool = False,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Generate high-level reports AND prints out any reports returned by jobs.
 
@@ -49,6 +51,8 @@ def report_on_run(
         phase_run_metadatas=phase_run_metadatas,
         app_timing=app_timing,
     )
+    if show_gantt and app_timing is not None:
+        plot_run_gantt(app_timing)
 
     # Penultimate-ly print out the available reports grouped by run-phase.
     _print_reports_by_phase(phase_run_oder, phase_run_metadatas)

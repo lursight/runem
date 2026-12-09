@@ -8,6 +8,7 @@ from runem.log import log
 from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.runem_metrics import PhaseRunMetadatas
+from runem.report.visualisations.timing_filter import non_zero_duration_timings
 from runem.types.common import OrderedPhases, PhaseName
 
 try:
@@ -103,9 +104,7 @@ def _gen_jobs_report(
     job_timings: typing.List[TimingHierarchy],
 ) -> timedelta:
     """Append one phase's jobs and commands; return the jobs' total duration."""
-    non_zero_timings = [
-        timing for timing in job_timings if timing.total.info.dur.total_seconds() != 0
-    ]
+    non_zero_timings = non_zero_duration_timings(job_timings)
     job_time_sum = timedelta()
     for index, job_timing in enumerate(non_zero_timings):
         job_is_not_last = index < len(non_zero_timings) - 1
