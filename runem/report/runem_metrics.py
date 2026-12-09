@@ -20,7 +20,6 @@ class JobRunMetadata:
 
 @dataclass
 class PhaseRunMetadataEntry:
-    timings: typing.List[TimingHierarchy]
     reports: ReportUrls
     job_metadatas: typing.List[JobRunMetadata]
     phase_timing: typing.Optional[TimingHierarchy] = None

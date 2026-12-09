@@ -49,7 +49,6 @@ def test_report_on_run_basic_call() -> None:
     job_run_metadata_4 = JobRunMetadata(timing=job_timing_4, return_objs=job_return)
     job_run_metadatas: PhaseRunMetadatas = {
         "phase 1": PhaseRunMetadataEntry(
-            timings=[job_timing_1, job_timing_2, job_timing_3, job_timing_4],
             reports=[],
             job_metadatas=[
                 job_run_metadata_1,
@@ -57,8 +56,12 @@ def test_report_on_run_basic_call() -> None:
                 job_run_metadata_3,
                 job_run_metadata_4,
             ],
+            phase_timing=TimingHierarchy(
+                total=_time_entry("phase 1", timedelta(0)),
+                children=[],
+                sub_trees=[job_timing_1, job_timing_2, job_timing_3, job_timing_4],
+            ),
         ),
-        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
     }
     with io.StringIO() as buf, redirect_stdout(buf):
         system_time_spent: timedelta
@@ -118,11 +121,14 @@ def test_report_on_run_reports() -> None:
     job_run_metadata_3 = JobRunMetadata(timing=job_timing_3, return_objs=job_return_2)
     job_run_metadatas: PhaseRunMetadatas = {
         "phase 1": PhaseRunMetadataEntry(
-            timings=[job_timing_1, job_timing_2, job_timing_3],
             reports=[("dummy report label", "/dummy/report/url")],
             job_metadatas=[job_run_metadata_1, job_run_metadata_2, job_run_metadata_3],
+            phase_timing=TimingHierarchy(
+                total=_time_entry("phase 1", timedelta(0)),
+                children=[],
+                sub_trees=[job_timing_1, job_timing_2, job_timing_3],
+            ),
         ),
-        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
     }
     with io.StringIO() as buf, redirect_stdout(buf):
         report_on_run(

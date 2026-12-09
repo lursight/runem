@@ -52,6 +52,7 @@ def plot_run_bars(
     wall_clock_for_runem_main: timedelta,
     phase_run_order: OrderedPhases,
     phase_run_metadatas: PhaseRunMetadatas,
+    app_timing: typing.Optional[TimingHierarchy] = None,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Print timing bars and return total work time and time saved."""
     labels: typing.List[str] = []
@@ -64,12 +65,7 @@ def plot_run_bars(
         phase_prefix = " │" if phase_is_not_last else "  "
         phase_start_index = len(labels)
         phase_timing = phase_run_metadatas[phase].phase_timing
-        # Keep the existing chart usable for metadata built before phase trees existed.
-        job_timings = (
-            phase_timing.sub_trees
-            if phase_timing is not None
-            else phase_run_metadatas[phase].timings
-        )
+        job_timings = phase_timing.sub_trees if phase_timing is not None else []
         phase_job_time = _gen_jobs_report(
             phase, labels, times, phase_prefix, job_timings
         )
@@ -77,9 +73,9 @@ def plot_run_bars(
         times.insert(phase_start_index, phase_job_time.total_seconds())
         system_time_spent += phase_job_time
 
-    app_timings: typing.List[TimingHierarchy] = phase_run_metadatas["_app"].timings
-    for index, job_timing in enumerate(reversed(app_timings)):
-        group_branch = "├" if index > 0 else "└"
+    app_timings = app_timing.sub_trees if app_timing is not None else []
+    for index, job_timing in reversed(list(enumerate(app_timings))):
+        group_branch = "├" if index < len(app_timings) - 1 else "└"
         labels.insert(0, f"{group_branch}runem.{job_timing.total.label}")
         times.insert(0, job_timing.total.info.dur.total_seconds())
     labels.insert(0, "runem (total wall-clock)")

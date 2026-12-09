@@ -12,21 +12,18 @@ def test_print_reports_by_phase() -> None:
 
     phase_run_metadatas: PhaseRunMetadatas = {
         "ignored_phase": PhaseRunMetadataEntry(
-            timings=[],
             reports=[("no log", "not run should not appear in logs")],
             job_metadatas=[],
         ),
         "phase1": PhaseRunMetadataEntry(
-            timings=[],
             reports=[("report1", "path/to/report1"), ("report2", "path/to/report2")],
             job_metadatas=[],
         ),
         "phase2": PhaseRunMetadataEntry(
-            timings=[], reports=[("report3", "path/to/report3")], job_metadatas=[]
+            reports=[("report3", "path/to/report3")], job_metadatas=[]
         ),
-        "phase3": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
+        "phase3": PhaseRunMetadataEntry(reports=[], job_metadatas=[]),
         "phase4": PhaseRunMetadataEntry(
-            timings=[],
             reports=[()],  # type: ignore[list-item]  # Test malformed empty entries.
             job_metadatas=[],
         ),

@@ -27,6 +27,20 @@ def test_timed_hierarchy_context_records_job_and_sub_command_timings() -> None:
     assert job_timing.children[0].info == command_time
 
 
+def test_timed_hierarchy_context_attaches_children_to_their_parent() -> None:
+    with timed_hierarchy_context("_app") as app_context:
+        with timed_hierarchy_context("run-phases", parent=app_context) as run_context:
+            with timed_hierarchy_context("build", parent=run_context):
+                pass
+
+    app_timing = app_context.future.result()
+    run_timing = app_timing.sub_trees[0]
+
+    assert app_timing.total.label == "_app"
+    assert [timing.total.label for timing in app_timing.sub_trees] == ["run-phases"]
+    assert [timing.total.label for timing in run_timing.sub_trees] == ["build"]
+
+
 def test_timed_hierarchy_context_resolves_timing_when_body_raises() -> None:
     with pytest.raises(RuntimeError, match="job failed"):
         with timed_hierarchy_context("build") as timing_context:
@@ -64,3 +78,12 @@ def test_zero_timed_context_records_nested_trees_and_empty_callbacks() -> None:
     phase_timing = timing_context.future.result()
     assert phase_timing.children == []
     assert phase_timing.sub_trees == [job_timing]
+
+
+def test_zero_timed_context_attaches_to_its_parent() -> None:
+    with zero_timed_hierarchy_context("run-phases") as parent_context:
+        with zero_timed_hierarchy_context("phase", parent=parent_context):
+            pass
+
+    parent_timing = parent_context.future.result()
+    assert [tree.total.label for tree in parent_timing.sub_trees] == ["phase"]

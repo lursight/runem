@@ -42,11 +42,17 @@ def test_sanitise_reports_footer_removes_all_bar_chars_2() -> None:
         phase_name: str = f"phase {multiplier}"
         phase_run_order.append(phase_name)
         phase_run_metadatas[phase_name] = PhaseRunMetadataEntry(
-            timings=phase_timings, reports=[], job_metadatas=fractional_times
+            reports=[],
+            job_metadatas=fractional_times,
+            phase_timing=TimingHierarchy(
+                total=TimeEntry(
+                    label=phase_name,
+                    info=TimeInfo(start=0, end=0),
+                ),
+                children=[],
+                sub_trees=phase_timings,
+            ),
         )
-    phase_run_metadatas["_app"] = PhaseRunMetadataEntry(
-        timings=[], reports=[], job_metadatas=[]
-    )
 
     with io.StringIO() as buf, redirect_stdout(buf):
         system_time_spent: timedelta
