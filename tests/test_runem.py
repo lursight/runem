@@ -19,6 +19,7 @@ import pytest
 
 from runem.config.config_metadata import ConfigMetadata
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timed_hierarchy_context import timed_hierarchy_context
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.runem_metrics import JobRunMetadata, PhaseRunMetadataEntry
@@ -1651,9 +1652,7 @@ def test_process_jobs_by_phase_early_exits_with_exceptions(
             file_lists=file_lists,  # FilePathListLookup,
             filtered_jobs_by_phase=jobs_by_phase,  # PhaseGroupedJobs,
             in_out_phase_run_metadata={
-                "dummy phase 1": PhaseRunMetadataEntry(
-                    timings=[], reports=[], job_metadatas=[]
-                )
+                "dummy phase 1": PhaseRunMetadataEntry(reports=[], job_metadatas=[])
             },
             show_spinner=False,
         )
@@ -1767,18 +1766,20 @@ def test_process_jobs_early_exits_with_exceptions(
     file_lists: FilePathListLookup = defaultdict(list)
     file_lists["dummy tag"] = [__file__]
 
-    with io.StringIO() as buf, redirect_stdout(buf):
-        error: typing.Optional[BaseException] = _process_jobs(
-            config_metadata=config_metadata,  # ConfigMetadata,
-            file_lists=file_lists,  # FilePathListLookup,
-            in_out_single_phase_metadata=PhaseRunMetadataEntry(
-                timings=[], reports=[], job_metadatas=[]
-            ),
-            phase="dummy phase 1",
-            jobs=[job_phase_1_raises],  # Jobs
-            show_spinner=False,
-        )
-        runem_stdout = buf.getvalue().split("\n")
+    with timed_hierarchy_context("phase") as phase_timing_context:
+        with io.StringIO() as buf, redirect_stdout(buf):
+            error: typing.Optional[BaseException] = _process_jobs(
+                config_metadata=config_metadata,  # ConfigMetadata,
+                file_lists=file_lists,  # FilePathListLookup,
+                in_out_single_phase_metadata=PhaseRunMetadataEntry(
+                    reports=[], job_metadatas=[]
+                ),
+                phase="dummy phase 1",
+                jobs=[job_phase_1_raises],  # Jobs
+                show_spinner=False,
+                record_job_timing=phase_timing_context.record_child_time_entry_cb,
+            )
+            runem_stdout = buf.getvalue().split("\n")
     assert mock_process_jobs.call_count == 1
     assert isinstance(error, IntentionalTestError)
     assert runem_stdout == [
@@ -1814,7 +1815,7 @@ def test_process_jobs_collects_worker_timing_and_reports(
     config_metadata = ConfigMetadata(
         cfg_filepath=pathlib.Path(__file__), args=Namespace(procs=1)
     )
-    phase_metadata = PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[])
+    phase_metadata = PhaseRunMetadataEntry(reports=[], job_metadatas=[])
     jobs: Jobs = [
         {
             "addr": {"file": __file__, "function": "test_process_jobs"},
@@ -1823,18 +1824,20 @@ def test_process_jobs_collects_worker_timing_and_reports(
         }
     ]
 
-    error = _process_jobs(
-        config_metadata=config_metadata,
-        file_lists=defaultdict(list),
-        in_out_single_phase_metadata=phase_metadata,
-        phase="build phase",
-        jobs=jobs,
-        show_spinner=False,
-    )
+    with timed_hierarchy_context("build phase") as phase_timing_context:
+        error = _process_jobs(
+            config_metadata=config_metadata,
+            file_lists=defaultdict(list),
+            in_out_single_phase_metadata=phase_metadata,
+            phase="build phase",
+            jobs=jobs,
+            show_spinner=False,
+            record_job_timing=phase_timing_context.record_child_time_entry_cb,
+        )
 
     assert error is None
     assert phase_metadata.job_metadatas == [job_metadata]
-    assert phase_metadata.timings == [job_timing]
+    assert phase_timing_context.future.result().sub_trees == [job_timing]
     assert phase_metadata.reports == [("build report", "/reports/build")]
 
 
@@ -1857,14 +1860,21 @@ def test_main_handles_no_files(
     )
     config_metadata = ConfigMetadata(pathlib.Path(__file__), args)
     mock_load_config_for_run.return_value = config_metadata
-    with io.StringIO() as buf, redirect_stdout(buf):
-        _main([])
-        runem_stdout = buf.getvalue().split("\n")
+
+    with timed_hierarchy_context("_app") as app_timing_context:
+        with io.StringIO() as buf, redirect_stdout(buf):
+            _main([], app_timing_context)
+            runem_stdout = buf.getvalue().split("\n")
 
     # No selected jobs means file discovery cannot affect this run.
     mock_find_files.assert_not_called()
     mock_load_config_for_run.assert_called_once_with([])
     assert runem_stdout == [""]
+    app_timing = app_timing_context.future.result()
+    assert [timing.total.label for timing in app_timing.sub_trees] == [
+        "pre-build",
+        "run-phases",
+    ]
 
 
 def test_main_handles_phases_skipped_after_failure() -> None:
@@ -1887,7 +1897,8 @@ def test_main_handles_phases_skipped_after_failure() -> None:
             "runem.runem._process_jobs_by_phase", return_value=IntentionalTestError()
         ),
     ):
-        _, phase_metadata, failure = _main([])
+        with timed_hierarchy_context("_app") as app_timing_context:
+            _, phase_metadata, failure = _main([], app_timing_context)
 
     assert isinstance(failure, IntentionalTestError)
     assert phase_metadata["phase one"].phase_timing is None

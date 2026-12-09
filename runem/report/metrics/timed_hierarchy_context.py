@@ -19,6 +19,7 @@ class TimingHierarchyContext:
     indicate readiness of concrete value.
     """
 
+    parent: typing.Optional["TimingHierarchyContext"]
     future: Future[TimingHierarchy]
     record_child_time_entry_cb: RecordTimeChildFn
 
@@ -26,6 +27,7 @@ class TimingHierarchyContext:
 @contextmanager
 def timed_hierarchy_context(
     label: str,
+    parent: typing.Optional[TimingHierarchyContext] = None,
 ) -> typing.Generator[TimingHierarchyContext, None, None]:
     """Records sub-timings and returns a new TimingHierarchy on __exit__."""
     child_timing_entries: typing.List[TimeEntry] = []
@@ -46,6 +48,7 @@ def timed_hierarchy_context(
             child_timing_hierarchies.append(sub_tree)
 
     timed_hierarchy_ctx = TimingHierarchyContext(
+        parent=parent,
         future=Future(),
         record_child_time_entry_cb=_record_child_time_entry,
     )
@@ -65,3 +68,8 @@ def timed_hierarchy_context(
                 sub_trees=child_timing_hierarchies,
             )
             timed_hierarchy_ctx.future.set_result(root_node_timing)
+            if timed_hierarchy_ctx.parent is not None:
+                timed_hierarchy_ctx.parent.record_child_time_entry_cb(
+                    label,
+                    sub_tree=root_node_timing,
+                )

@@ -13,6 +13,7 @@ from runem.report.metrics.timing_info import TimeInfo
 @contextmanager
 def zero_timed_hierarchy_context(
     label: str,
+    parent: typing.Optional[TimingHierarchyContext] = None,
 ) -> typing.Generator[TimingHierarchyContext, None, None]:
     """Keep job timing fixed at zero and preserve recorded command entries."""
     command_timings: typing.List[TimeEntry] = []
@@ -30,19 +31,21 @@ def zero_timed_hierarchy_context(
             child_trees.append(sub_tree)
 
     timing_context = TimingHierarchyContext(
+        parent=parent,
         future=timing_future,
         record_child_time_entry_cb=record_command,
     )
     try:
         yield timing_context
     finally:
-        timing_future.set_result(
-            TimingHierarchy(
-                total=TimeEntry(
-                    label=label,
-                    info=TimeInfo(start=0, end=0),
-                ),
-                children=command_timings,
-                sub_trees=child_trees,
-            )
+        timing_hierarchy = TimingHierarchy(
+            total=TimeEntry(
+                label=label,
+                info=TimeInfo(start=0, end=0),
+            ),
+            children=command_timings,
+            sub_trees=child_trees,
         )
+        timing_future.set_result(timing_hierarchy)
+        if parent is not None:
+            parent.record_child_time_entry_cb(label, sub_tree=timing_hierarchy)

@@ -231,10 +231,7 @@ DUMMY_FULL_CONFIG_TYPICAL: Config = [
 DUMMY_MAIN_RETURN: MainReturnType = (
     gen_dummy_config_metadata(),  # ConfigMetadata,
     {
-        "dummy phase 1": PhaseRunMetadataEntry(
-            timings=[], reports=[], job_metadatas=[]
-        ),
-        "_app": PhaseRunMetadataEntry(timings=[], reports=[], job_metadatas=[]),
+        "dummy phase 1": PhaseRunMetadataEntry(reports=[], job_metadatas=[]),
     },
     IntentionalTestError(),
 )

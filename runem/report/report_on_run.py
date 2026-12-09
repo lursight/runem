@@ -2,6 +2,7 @@ import typing
 from datetime import timedelta
 
 from runem.log import log
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.report_url import ReportUrlInfo, ReportUrls
 from runem.report.runem_metrics import (
     PhaseRunMetadatas,
@@ -33,6 +34,7 @@ def report_on_run(
     phase_run_oder: OrderedPhases,
     phase_run_metadatas: PhaseRunMetadatas,
     wall_clock_for_runem_main: timedelta,
+    app_timing: typing.Optional[TimingHierarchy] = None,
 ) -> typing.Tuple[timedelta, timedelta]:
     """Generate high-level reports AND prints out any reports returned by jobs.
 
@@ -45,6 +47,7 @@ def report_on_run(
         wall_clock_for_runem_main=wall_clock_for_runem_main,
         phase_run_order=phase_run_oder,
         phase_run_metadatas=phase_run_metadatas,
+        app_timing=app_timing,
     )
 
     # Penultimate-ly print out the available reports grouped by run-phase.
