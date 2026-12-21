@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, Mock, patch
 # Assuming that the modified _progress_updater function is in a module named runem
 import pytest
 
+from runem.__version__ import __version__
 from runem.config.config_metadata import ConfigMetadata
 from runem.runem import (
     _log_file_selection_modes,
@@ -705,11 +706,7 @@ def test_runem_version(switch_to_test: str, verbosity: bool) -> None:
     assert error_raised
 
     # grab the expected output
-    version_file: pathlib.Path = (
-        pathlib.Path(__file__).parent.parent / "runem" / "VERSION"
-    ).absolute()
-
-    expected_version_output: typing.List[str] = [version_file.read_text().strip(), ""]
+    expected_version_output: typing.List[str] = [__version__, ""]
     assert runem_stdout == expected_version_output
 
 

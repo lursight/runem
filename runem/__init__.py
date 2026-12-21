@@ -1,3 +1,4 @@
+from runem.__version__ import __version__
 from runem.job.job_args import JobArgs
 from runem.job.job_function import job_function
 from runem.job.job_options.options import Options
@@ -11,6 +12,7 @@ from runem.run_command import (
 from runem.types.common import FilePathList, JobName
 
 __all__ = [
+    "__version__",
     "FilePathList",
     "JobArgs",
     "JobName",

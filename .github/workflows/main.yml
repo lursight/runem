@@ -44,12 +44,6 @@ jobs:
       - name: Upgrade Pip
         run: pip install --upgrade pip
 
-      - name: Handle Setuptools Bug for Python 3.12
-        if: matrix.python-version == '3.12'
-        run: |
-          pip uninstall -y setuptools
-          pip install setuptools
-
       # - name: Cache Yarn
       #   if: ${{ matrix.os != 'windows-latest' }}
       #   uses: actions/cache@v6

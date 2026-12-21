@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=42", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["flit_core>=3.11,<5"]
+build-backend = "flit_core.buildapi"
 
 [project]
 name = "runem"
@@ -39,14 +39,8 @@ dynamic = ["version"]
 [project.urls]
 Homepage = "https://github.com/lursight/runem/"
 
-[tool.setuptools.packages.find]
-exclude = ["tests", ".github"]
-
 [project.scripts]
 runem = "runem.__main__:main"
-
-[tool.setuptools.package-data]
-runem = ["VERSION"]
 
 [project.optional-dependencies]
 completion = [
@@ -69,11 +63,12 @@ tests = [
   "pytest-xdist==3.6.1",
   "pytest==9.0.3",
   "ruff==0.11.6",
-  "setuptools",
   "termplotlib==0.3.9",
   "tox",
   "types-PyYAML==6.0.12.20240311",
   "requests-mock==1.11.0",
   "types-jsonschema",
-  "types-setuptools",
 ]
+
+[tool.flit.sdist]
+include = ["tests/", "HISTORY.md", "Containerfile", "py.typed"]

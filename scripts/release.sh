@@ -12,9 +12,9 @@ if [[ -z "${TAG}" ]]; then
 fi
 echo "Will tag to version ${TAG} after tests"
 tox # run all test across all supported python versions
-echo "${TAG}" > runem/VERSION
+echo "__version__ = \"${TAG}\"" > runem/__version__.py
 ${ENV_PREFIX}gitchangelog > HISTORY.md
-git add runem/VERSION HISTORY.md
+git add runem/__version__.py HISTORY.md
 git commit -m "release: version ${TAG} 🚀"
 echo "creating git tag : ${TAG}"
 git tag ${TAG}
