@@ -20,6 +20,8 @@ We do:
   you
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import pathlib
@@ -247,10 +249,10 @@ def _partition_jobs_by_file_availability(
     for phase, phase_jobs in filtered_jobs.items():
         for job in phase_jobs:
             job_tags = Job.get_job_tags(job)
-            if Job.has_files(file_lists, job_tags):
-                jobs_with_files[phase].append(job)
-            else:
+            if not Job.has_files(file_lists, job_tags):
                 jobs_without_files[phase].append(job)
+                continue
+            jobs_with_files[phase].append(job)
     return jobs_with_files, jobs_without_files
 
 
@@ -319,14 +321,13 @@ def _main(
             configured_file_filter_tags,
         )
         has_jobs_to_check: bool = any(filtered_jobs_by_phase.values())
+        # With no selected jobs or matching filters, discovery cannot help a job.
+        file_lists: FilePathListLookup = defaultdict(list)
         if has_jobs_to_check and required_file_filter_tags:
-            file_lists: FilePathListLookup = find_files(
+            file_lists = find_files(
                 config_metadata,
                 file_filter_tags=required_file_filter_tags,
             )
-        else:
-            # With no selected jobs or matching file filters, discovery cannot help a job.
-            file_lists = defaultdict(list)
 
         if config_metadata.args.verbose:
             log(f"found {len(file_lists)} batches, ", end="")
