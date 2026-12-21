@@ -4,6 +4,44 @@ Changelog
 
 (unreleased)
 ------------
+- Merge pull request #152 from
+  lursight/chore/release/flit_not_setuptools. [Frank Harrison]
+
+  chore/release/flit_not_setuptools
+- Chore(release): switch release utils from `setuptools`->`flit` [Frank
+  Harrison]
+
+  This is simple enough for now, when we build rust-variants or whatever
+  scheduling, project-loading optimisations we can switch out then.
+- Chore(0xDEADCODE): delete old git repo template file. [Frank Harrison]
+- Merge pull request #150 from lursight/chore/timing-utils. [Frank
+  Harrison]
+
+  chore/timing-utils
+- Refactor(timing-utils): improve timing utils and types. [Frank
+  Harrison]
+
+  This commit *also* means we not get time-data for Job exceptions.
+
+  Overall this separates timing concerns into:
+  1. generic timing metadata
+  2. labelled report entries
+
+  This is to support:
+  1. existing timing summaries
+  2. the planned Gantt visualisation
+
+  We also use shared context managers to record timing metrics
+  consistently.
+- Refactor(visualisation): move bar-chart vis to own file. [Frank
+  Harrison]
+
+  ... before adding gannt
+
+
+0.15.1 (2026-11-27)
+-------------------
+- Release: version 0.15.1 🚀 [Frank Harrison]
 - Merge pull request #149 from lursight/chore/readability/timing-types.
   [Frank Harrison]
 
