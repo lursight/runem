@@ -1,19 +1,21 @@
 import re
 import typing
 
-from runem.report.visualisations.run_bars import replace_bar_graph_characters
-
 
 def sanitise_reports_footer(stdout: str) -> typing.List[str]:
-    """Strips variable content like floats and bar-graphs from the std out."""
-    special_char: str = "="
-    bar_less_stdout: str = replace_bar_graph_characters(
-        stdout,
-        end_str=" ",  # strip all lines
-        replace_char=special_char,  # use a char that isn't used elsewise
-    ).replace(special_char, "")
-
-    lines: typing.List[str] = bar_less_stdout.split("\n")
+    """Strip Gantt chart rows and variable timing values from stdout."""
+    lines: typing.List[str] = []
+    in_gantt = False
+    for line in stdout.split("\n"):
+        if "elapsed from run start" in line:
+            in_gantt = True
+            continue
+        if in_gantt and (
+            line.startswith("runem: report") or line.startswith("runem: DONE")
+        ):
+            in_gantt = False
+        if not in_gantt:
+            lines.append(line)
     stripped_of_floats: typing.List[str] = [
         re.sub(r"-?\b\d+\.\d+s?\b", "<float>", text).rstrip() for text in lines
     ]

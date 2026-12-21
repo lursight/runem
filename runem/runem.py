@@ -32,7 +32,6 @@ from collections import defaultdict
 from datetime import timedelta
 from itertools import repeat
 from multiprocessing.managers import DictProxy, ValueProxy
-from timeit import default_timer as timer
 
 from rich.spinner import Spinner
 from rich.status import Status
@@ -49,15 +48,20 @@ from runem.execute.job_execute import job_execute
 from runem.filter.files import find_files
 from runem.filter.filter_jobs import filter_jobs
 from runem.job.job import Job
-from runem.job.job_return import JobReturn
 from runem.log import error, log, warn
-from runem.report.metrics.job_run_timing import JobTiming
+from runem.report.metrics.time_child_recorder import RecordTimeChildFn
 from runem.report.metrics.time_entry import TimeEntry
+from runem.report.metrics.timed_hierarchy_context import (
+    TimingHierarchyContext,
+    timed_hierarchy_context,
+)
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
 from runem.report.report_on_run import report_on_run
 from runem.report.runem_metrics import (
     JobRunMetadata,
-    JobRunMetadatasByPhase,
+    PhaseRunMetadataEntry,
+    PhaseRunMetadatas,
 )
 from runem.run_command import RunemJobError
 from runem.types.common import JobTags, OrderedPhases, PhaseName
@@ -127,10 +131,11 @@ def _update_progress(
 def _process_jobs(
     config_metadata: ConfigMetadata,
     file_lists: FilePathListLookup,
-    in_out_job_run_metadatas: JobRunMetadatasByPhase,
+    in_out_single_phase_metadata: PhaseRunMetadataEntry,
     phase: PhaseName,
     jobs: Jobs,
     show_spinner: bool,
+    record_job_timing: RecordTimeChildFn,
 ) -> typing.Optional[RunemJobError]:
     """Execute each given job asynchronously.
 
@@ -180,19 +185,27 @@ def _process_jobs(
         try:
             with multiprocessing.Pool(processes=num_concurrent_procs) as pool:
                 # use starmap so we can pass down the job-configs and the args and the files
-                in_out_job_run_metadatas[phase].extend(
-                    pool.starmap(
-                        job_execute,  # no kwargs passed for jobs here
-                        zip(
-                            jobs,
-                            repeat(running_jobs),
-                            repeat(completed_jobs),
-                            repeat(config_metadata),
-                            repeat(file_lists),
-                            repeat(None),  # <- metadata
-                        ),
-                    )
+                result: typing.List[JobRunMetadata] = pool.starmap(
+                    job_execute,  # no kwargs passed for jobs here
+                    zip(
+                        jobs,
+                        repeat(running_jobs),
+                        repeat(completed_jobs),
+                        repeat(config_metadata),
+                        repeat(file_lists),
+                        repeat(None),  # <- metadata
+                    ),
                 )
+                in_out_single_phase_metadata.job_metadatas.extend(result)
+                for job_metadata in result:
+                    record_job_timing(
+                        job_metadata.timing.total.label,
+                        sub_tree=job_metadata.timing,
+                    )
+                    if job_metadata.return_objs:
+                        in_out_single_phase_metadata.reports.extend(
+                            job_metadata.return_objs.get("reportUrls", [])
+                        )
         except RunemJobError as err:  # pylint: disable=broad-exception-caught
             subprocess_error = err
         finally:
@@ -207,8 +220,10 @@ def _process_jobs_by_phase(
     config_metadata: ConfigMetadata,
     file_lists: FilePathListLookup,
     filtered_jobs_by_phase: PhaseGroupedJobs,
-    in_out_job_run_metadatas: JobRunMetadatasByPhase,
+    in_out_phase_run_metadata: PhaseRunMetadatas,
     show_spinner: bool,
+    jobs_without_files: typing.Optional[PhaseGroupedJobs] = None,
+    parent_timing_ctx: typing.Optional[TimingHierarchyContext] = None,
 ) -> typing.Optional[RunemJobError]:
     """Execute each job asynchronously, grouped by phase.
 
@@ -225,22 +240,33 @@ def _process_jobs_by_phase(
     returns the exception, if any thrown during run.
     """
     for phase in config_metadata.phases:
-        jobs = filtered_jobs_by_phase[phase]
-        if not jobs:
-            # As previously reported, no jobs for this phase
-            continue
-
-        if config_metadata.args.verbose:
-            log(f"Running Phase {phase}")
-
-        failure_exception: typing.Optional[RunemJobError] = _process_jobs(
-            config_metadata,
-            file_lists,
-            in_out_job_run_metadatas,
+        this_phase_metadata: PhaseRunMetadataEntry = in_out_phase_run_metadata[phase]
+        with timed_hierarchy_context(
             phase,
-            jobs,
-            show_spinner,
-        )
+            parent=parent_timing_ctx,
+        ) as phase_time_ctx:
+            _record_jobs_without_files(
+                phase,
+                jobs_without_files.get(phase, []) if jobs_without_files else [],
+                this_phase_metadata,
+                phase_time_ctx.record_child_time_entry_cb,
+            )
+            jobs = filtered_jobs_by_phase[phase]
+            failure_exception: typing.Optional[RunemJobError] = None
+            if jobs:
+                if config_metadata.args.verbose:
+                    log(f"Running Phase {phase}")
+
+                failure_exception = _process_jobs(
+                    config_metadata,
+                    file_lists,
+                    this_phase_metadata,
+                    phase,
+                    jobs,
+                    show_spinner,
+                    phase_time_ctx.record_child_time_entry_cb,
+                )
+        this_phase_metadata.phase_timing = phase_time_ctx.future.result()
         if failure_exception is not None:
             if config_metadata.args.verbose:
                 error(f"running phase {phase}: aborting run")
@@ -251,7 +277,7 @@ def _process_jobs_by_phase(
 
 
 MainReturnType = typing.Tuple[
-    ConfigMetadata, JobRunMetadatasByPhase, typing.Optional[RunemJobError]
+    ConfigMetadata, PhaseRunMetadatas, typing.Optional[RunemJobError]
 ]
 
 
@@ -397,108 +423,100 @@ def _log_jobs_without_files(
 
 
 def _record_jobs_without_files(
-    jobs_without_files: PhaseGroupedJobs,
-    job_run_metadatas: JobRunMetadatasByPhase,
+    phase: PhaseName,
+    jobs_without_files: Jobs,
+    phase_run_metadata: PhaseRunMetadataEntry,
+    record_job_timing: RecordTimeChildFn,
 ) -> None:
     """Keep zero-duration skip records without dispatching jobs to workers."""
-    for phase, phase_jobs in jobs_without_files.items():
-        for job in phase_jobs:
-            label = Job.get_job_name(job)
-            no_files_timing = JobTiming(
-                job=TimeEntry(
-                    label=f"{label}: no files!",
-                    info=TimeInfo(start=0, end=0),
-                ),
-                commands=[],
-            )
-            job_run_metadatas[phase].append((no_files_timing, None))
+    for job in jobs_without_files:
+        label = Job.get_job_name(job)
+        no_files_timing = TimingHierarchy(
+            total=TimeEntry(
+                label=f"{label}: no files!",
+                info=TimeInfo(start=0, end=0),
+            ),
+            children=[],
+        )
+        phase_run_metadata.job_metadatas.append(
+            JobRunMetadata(timing=no_files_timing, return_objs=None)
+        )
+        record_job_timing(
+            no_files_timing.total.label,
+            sub_tree=no_files_timing,
+        )
 
 
 def _main(
     argv: typing.List[str],
+    timing_ctx: TimingHierarchyContext,
 ) -> MainReturnType:
-    start = timer()
+    with timed_hierarchy_context("pre-build", parent=timing_ctx):
+        config_metadata: ConfigMetadata = _load_config_for_run(argv)
 
-    config_metadata: ConfigMetadata = _load_config_for_run(argv)
+        # first anchor the cwd to the config-file, so that git ls-files works
+        os.chdir(config_metadata.cfg_filepath.parent)
 
-    # first anchor the cwd to the config-file, so that git ls-files works
-    os.chdir(config_metadata.cfg_filepath.parent)
+        if config_metadata.args.verbose:
+            _log_file_selection_modes(config_metadata.args)
 
-    if config_metadata.args.verbose:
-        _log_file_selection_modes(config_metadata.args)
-
-    filtered_jobs_by_phase: PhaseGroupedJobs = filter_jobs(
-        config_metadata=config_metadata,
-    )
-    if config_metadata.args.verbose:
-        _log_filter_context(config_metadata, filtered_jobs_by_phase)
-
-    configured_file_filter_tags: JobTags = set(config_metadata.file_filters)
-    required_file_filter_tags: JobTags = _get_file_filter_tags_for_jobs(
-        filtered_jobs_by_phase,
-        configured_file_filter_tags,
-    )
-    has_jobs_to_check: bool = any(filtered_jobs_by_phase.values())
-    if has_jobs_to_check and required_file_filter_tags:
-        file_lists: FilePathListLookup = find_files(
-            config_metadata,
-            file_filter_tags=required_file_filter_tags,
+        filtered_jobs_by_phase: PhaseGroupedJobs = filter_jobs(
+            config_metadata=config_metadata,
         )
-    else:
-        # With no selected jobs or matching file filters, discovery cannot help a job.
-        file_lists = defaultdict(list)
+        if config_metadata.args.verbose:
+            _log_filter_context(config_metadata, filtered_jobs_by_phase)
 
-    if config_metadata.args.verbose:
-        log(f"found {len(file_lists)} batches, ", end="")
-        for tag in sorted(file_lists.keys()):
-            file_list = file_lists[tag]
-            log(f"{len(file_list)} '{tag}' files, ", prefix=False, end="")
-        log(prefix=False)
+        configured_file_filter_tags: JobTags = set(config_metadata.file_filters)
+        required_file_filter_tags: JobTags = _get_file_filter_tags_for_jobs(
+            filtered_jobs_by_phase,
+            configured_file_filter_tags,
+        )
+        has_jobs_to_check: bool = any(filtered_jobs_by_phase.values())
+        if has_jobs_to_check and required_file_filter_tags:
+            file_lists: FilePathListLookup = find_files(
+                config_metadata,
+                file_filter_tags=required_file_filter_tags,
+            )
+        else:
+            # With no selected jobs or matching file filters, discovery cannot help a job.
+            file_lists = defaultdict(list)
 
-    (
-        filtered_jobs_by_phase,
-        jobs_without_files,
-    ) = _partition_jobs_by_file_availability(
-        filtered_jobs_by_phase,
-        file_lists,
-    )
-    _log_jobs_without_files(jobs_without_files, config_metadata.args.silent)
-    end = timer()
+        if config_metadata.args.verbose:
+            log(f"found {len(file_lists)} batches, ", end="")
+            for tag in sorted(file_lists.keys()):
+                file_list = file_lists[tag]
+                log(f"{len(file_list)} '{tag}' files, ", prefix=False, end="")
+            log(prefix=False)
 
-    job_run_metadatas: JobRunMetadatasByPhase = defaultdict(list)
-    pre_build_time = JobTiming(
-        job=TimeEntry(
-            label="pre-build",
-            info=TimeInfo(start=start, end=end),
-        ),
-        commands=[],
-    )
-    job_run_metadatas["_app"].append((pre_build_time, None))
-    _record_jobs_without_files(jobs_without_files, job_run_metadatas)
+        (
+            filtered_jobs_by_phase,
+            jobs_without_files,
+        ) = _partition_jobs_by_file_availability(
+            filtered_jobs_by_phase,
+            file_lists,
+        )
+        _log_jobs_without_files(jobs_without_files, config_metadata.args.silent)
 
-    start = timer()
+        # First, define the collector for run-metadata
+        def _default_phase_data() -> PhaseRunMetadataEntry:
+            return PhaseRunMetadataEntry(reports=[], job_metadatas=[])
 
-    failure_exception: typing.Optional[RunemJobError] = _process_jobs_by_phase(
-        config_metadata,
-        file_lists,
-        filtered_jobs_by_phase,
-        job_run_metadatas,
-        show_spinner=config_metadata.args.show_spinner,
-    )
+        phase_runs_metadata: PhaseRunMetadatas = defaultdict(_default_phase_data)
 
-    end = timer()
+    with timed_hierarchy_context(
+        "run-phases", parent=timing_ctx
+    ) as run_phases_timing_ctx:
+        failure_exception: typing.Optional[RunemJobError] = _process_jobs_by_phase(
+            config_metadata,
+            file_lists,
+            filtered_jobs_by_phase,
+            phase_runs_metadata,
+            show_spinner=config_metadata.args.show_spinner,
+            jobs_without_files=jobs_without_files,
+            parent_timing_ctx=run_phases_timing_ctx,
+        )
 
-    phase_run_timing = JobTiming(
-        job=TimeEntry(
-            label="run-phases",
-            info=TimeInfo(start=start, end=end),
-        ),
-        commands=[],
-    )
-    phase_run_report: JobReturn = None
-    phase_run_metadata: JobRunMetadata = (phase_run_timing, phase_run_report)
-    job_run_metadatas["_app"].append(phase_run_metadata)
-    return config_metadata, job_run_metadatas, failure_exception
+    return config_metadata, phase_runs_metadata, failure_exception
 
 
 def timed_main(argv: typing.List[str]) -> None:
@@ -507,18 +525,26 @@ def timed_main(argv: typing.List[str]) -> None:
     IMPORTANT: this should remain a lightweight wrapper around _main() so that timings
                are representative.
     """
-    start = timer()
-    config_metadata: ConfigMetadata
-    job_run_metadatas: JobRunMetadatasByPhase
-    failure_exception: typing.Optional[RunemJobError]
-    config_metadata, job_run_metadatas, failure_exception = _main(argv)
-    phase_run_oder: OrderedPhases = config_metadata.phases
-    end = timer()
-    time_taken: timedelta = timedelta(seconds=end - start)
+    with timed_hierarchy_context("_app") as app_timing_ctx:
+        config_metadata: ConfigMetadata
+        job_run_metadatas: PhaseRunMetadatas
+        failure_exception: typing.Optional[RunemJobError]
+        config_metadata, job_run_metadatas, failure_exception = _main(
+            argv,
+            timing_ctx=app_timing_ctx,
+        )
+        phase_run_oder: OrderedPhases = config_metadata.phases
+
+    app_timing: TimingHierarchy = app_timing_ctx.future.result()
+    time_taken: timedelta = app_timing.total.info.dur
     wall_clock_time_saved: timedelta
     system_time_spent: timedelta
     system_time_spent, wall_clock_time_saved = report_on_run(
-        phase_run_oder, job_run_metadatas, time_taken
+        phase_run_oder,
+        job_run_metadatas,
+        time_taken,
+        app_timing,
+        show_gantt=getattr(config_metadata.args, "show_gantt", True),
     )
     message: str = "[green bold]DONE[/green bold]: runem took"
     if failure_exception:

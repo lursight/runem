@@ -11,10 +11,11 @@ from runem.job.job import Job
 from runem.job.job_args import JobArgs
 from runem.job.job_options.informative_dict import ReadOnlyInformativeDict
 from runem.job.job_return import JobReturn
-from runem.report.metrics.job_run_timing import JobTiming
 from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
+from runem.report.metrics.timing_hierarchy import TimingHierarchy
 from runem.report.metrics.timing_info import TimeInfo
+from runem.report.runem_metrics import JobRunMetadata, PhaseRunMetadataEntry
 from runem.runem import (
     MainReturnType,
 )
@@ -65,15 +66,15 @@ DUMMY_JOB_CONFIG_ADDR: JobConfig = {
     },
 }
 
-MOCK_JOB_EXECUTE_INNER_RET: typing.Tuple[JobTiming, JobReturn] = (
-    JobTiming(
-        job=TimeEntry(
+MOCK_JOB_EXECUTE_INNER_RET: JobRunMetadata = JobRunMetadata(
+    timing=TimingHierarchy(
+        total=TimeEntry(
             label="mocked job run",
             info=TimeInfo(start=0, end=0),
         ),
-        commands=[],
+        children=[],
     ),
-    None,
+    return_objs=None,
 )
 
 MOCK_USER_LOCAL_HOOK: HookSerialisedConfig = {
@@ -229,7 +230,9 @@ DUMMY_FULL_CONFIG_TYPICAL: Config = [
 
 DUMMY_MAIN_RETURN: MainReturnType = (
     gen_dummy_config_metadata(),  # ConfigMetadata,
-    {},  # job_run_metadatas,
+    {
+        "dummy phase 1": PhaseRunMetadataEntry(reports=[], job_metadatas=[]),
+    },
     IntentionalTestError(),
 )
 DUMMY_CONFIG_METADATA: ConfigMetadata = gen_dummy_config_metadata()
