@@ -4,6 +4,57 @@ Changelog
 
 (unreleased)
 ------------
+- Merge pull request #151 from lursight/feat/gantt. [Frank Harrison]
+
+  feat/gantt
+- Feat(gantt): make Gantt timeline the default. [Frank Harrison]
+
+  Replace the terminal duration bars with the Gantt timeline and remove
+  its plotting dependency. Keep work-time summary metrics, and document
+  the timeline layout and --no-gantt option in the reports guide.
+- Feat(help): organize built-in help groups. [Frank Harrison]
+
+  Separate help, UX, logging, and filtering options into their own
+  argparse groups. Update the supported Python-version help snapshots to
+  show the new layout.
+- Feat(gantt): add optional terminal Gantt view. [Frank Harrison]
+
+  Add an opt-in shared-scale timeline alongside the duration bar chart.
+  Show nested phase, job and command intervals on individual rows, fit the
+  render to terminal width, and close the chart with a right border.
+- Feat(gantt): clarify monotonic timestamp semantics. [Frank Harrison]
+
+  Document that TimeInfo stores raw monotonic clock readings with an
+  arbitrary reference point, rather than UTC or run-relative offsets.
+  Explain that distributed timelines need clock mapping or per-host views.
+- Feat(gantt): record job timings in hierarchy contexts. [Frank
+  Harrison]
+
+  Record completed job trees directly under their phase contexts, with
+  phases and run-level timing attached to the app context. This removes
+  the duplicate flat timing list from phase metadata while keeping the bar
+  chart's existing run-level rows.
+- Feat(gantt): add nested phase timing data. [Frank Harrison]
+
+  Capture timing hierarchies across worker jobs, phases, and the full run
+  so reports can show where time is spent. This WIP has incomplete
+  metadata and constructor wiring and needs follow-up before it is
+  expected to pass CI.
+- Refactor(reporting-data): change the API for collating job-run meta
+  data for reports. [Frank Harrison]
+
+  This is just a step towards better reporting data-structures.
+- Refactor(reporting-data): make JobRunMetaData a concrete data-class.
+  [Frank Harrison]
+- Refactor(timing-utils): rename Timed-Job objects Time-Hierarchy
+  instead. [Frank Harrison]
+
+  This makes them slightly more useful.
+
+
+0.16.0 (2026-12-21)
+-------------------
+- Release: version 0.16.0 🚀 [Frank Harrison]
 - Merge pull request #152 from
   lursight/chore/release/flit_not_setuptools. [Frank Harrison]
 
