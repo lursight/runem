@@ -1,7 +1,6 @@
 """Dummy data utils for tests."""
 
 import pathlib
-import typing
 
 from typing_extensions import Unpack
 
@@ -10,7 +9,6 @@ from runem.hook.hook_name import HookName
 from runem.job.job import Job
 from runem.job.job_args import JobArgs
 from runem.job.job_options.informative_dict import ReadOnlyInformativeDict
-from runem.job.job_return import JobReturn
 from runem.report.metrics.time_entry import TimeEntry
 from runem.report.metrics.time_entry_recorder import RecordTimeEntryFn
 from runem.report.metrics.timing_hierarchy import TimingHierarchy
