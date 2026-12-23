@@ -15,7 +15,7 @@ from rich.text import Text
 
 from runem.config.config_metadata import ConfigMetadata
 from runem.execute.job_execute import job_execute
-from runem.log import log
+from runem.log import log, warn
 from runem.report.metrics.time_child_recorder import RecordTimeChildFn
 from runem.report.runem_metrics import PhaseRunMetadataEntry
 from runem.run_command import RunemJobError
@@ -24,6 +24,8 @@ from runem.types.filters import FilePathListLookup
 from runem.types.runem_config import Jobs
 from runem.ux.blocking_print import RICH_CONSOLE
 from runem.ux.printable_set import printable_set_coloured
+
+_PROGRESS_JOIN_TIMEOUT_SECONDS = 1.0
 
 
 def _update_progress(
@@ -163,59 +165,170 @@ def _worker_process_entry(
     )
 
 
-def _signal_worker_tree(worker: multiprocessing.Process, sig: signal.Signals) -> None:
-    """Signal a worker's process group, falling back to the worker alone."""
-    if worker.pid is None:
-        return
-    if os.name == "posix":
-        try:
-            # cspell:disable-next-line
-            os.killpg(worker.pid, sig)
-            return
-        except ProcessLookupError:
-            pass
-    if not worker.is_alive():
-        return
-    if sig != signal.SIGKILL:
-        worker.terminate()
-        return
-    worker.kill()
-
-
-def _worker_tree_is_alive(worker: multiprocessing.Process) -> bool:
-    """Check whether a worker or its process group still has live members."""
-    if worker.is_alive():
+def _process_may_be_alive(process: multiprocessing.Process) -> bool:
+    """Keep trying to stop a child if we cannot confirm that it exited."""
+    try:
+        return process.is_alive()
+    except OSError as err:
+        warn(f"could not check process pid {process.pid}: {err}")
         return True
-    if os.name != "posix" or worker.pid is None:
-        return False
+
+
+def _signal_worker_process(
+    worker: multiprocessing.Process, send_signal: typing.Callable[[], None]
+) -> None:
+    """Signal the known child process without targeting its process group."""
+    if not _process_may_be_alive(worker):
+        return
+    try:
+        send_signal()
+    except OSError as err:
+        warn(f"could not signal worker pid {worker.pid}: {err}")
+
+
+def _signal_worker_tree(
+    worker: multiprocessing.Process,
+    sig: signal.Signals,
+) -> typing.Literal["group", "worker-only"]:
+    """Signal the worker and return which processes we can still monitor."""
+    if worker.pid is None:
+        return "worker-only"
+    send_signal = worker.terminate if sig == signal.SIGTERM else worker.kill
+    if os.name != "posix":
+        _signal_worker_process(worker, send_signal)
+        return "worker-only"
+    try:
+        # cspell:disable-next-line
+        os.killpg(worker.pid, sig)
+    except ProcessLookupError:
+        # A newly started worker may still be creating its process group.
+        _signal_worker_process(worker, send_signal)
+    except OSError as err:
+        warn(
+            f"cannot signal worker process group {worker.pid}; "
+            f"descendants may remain: {err}"
+        )
+        _signal_worker_process(worker, send_signal)
+        return "worker-only"
+    return "group"
+
+
+def _worker_tree_status(
+    worker: multiprocessing.Process,
+    direct_only: typing.AbstractSet[multiprocessing.Process],
+) -> typing.Literal["alive", "gone", "inaccessible"]:
+    """Check for surviving descendants only when we can access the group."""
+    if _process_may_be_alive(worker):
+        return "alive"
+    if worker in direct_only or worker.pid is None:
+        return "gone"
     try:
         # cspell:disable-next-line
         os.killpg(worker.pid, 0)
     except ProcessLookupError:
-        return False
-    return True
+        return "gone"
+    except OSError as err:
+        warn(
+            f"cannot check worker process group {worker.pid}; "
+            f"descendants may remain: {err}"
+        )
+        return "inaccessible"
+    return "alive"
+
+
+def _request_worker_shutdown(
+    workers: typing.List[multiprocessing.Process],
+) -> typing.Set[multiprocessing.Process]:
+    """Ask each worker to stop and remember which need direct signalling."""
+    direct_only = set()
+    for worker in workers:
+        if _signal_worker_tree(worker, signal.SIGTERM) == "worker-only":
+            direct_only.add(worker)
+    return direct_only
+
+
+def _wait_for_worker_shutdown(
+    workers: typing.List[multiprocessing.Process],
+    direct_only: typing.Set[multiprocessing.Process],
+) -> None:
+    """Poll all workers against one shared deadline before escalating."""
+    stop_deadline = time.monotonic() + 1
+    while time.monotonic() < stop_deadline:
+        still_stopping = False
+        for worker in workers:
+            status = _worker_tree_status(worker, direct_only)
+            if status == "inaccessible":
+                direct_only.add(worker)
+            elif status == "alive":
+                still_stopping = True
+        if not still_stopping:
+            break
+        time.sleep(0.05)
+
+
+def _force_stop_remaining_workers(
+    workers: typing.List[multiprocessing.Process],
+    direct_only: typing.Set[multiprocessing.Process],
+) -> None:
+    """Escalate to kill without signalling groups whose access was denied."""
+    for worker in workers:
+        if worker in direct_only:
+            _signal_worker_process(worker, worker.kill)
+        elif _worker_tree_status(worker, direct_only) == "alive":
+            _signal_worker_tree(worker, signal.SIGKILL)
+
+
+def _reap_workers(workers: typing.List[multiprocessing.Process]) -> None:
+    """Reap each worker within a fixed deadline and report a stuck child."""
+    for worker in workers:
+        try:
+            worker.join(timeout=1.0)
+        except OSError as err:
+            warn(f"could not reap worker pid {worker.pid}: {err}")
+            continue
+        if _process_may_be_alive(worker):
+            warn(
+                f"worker pid {worker.pid} did not exit after shutdown; descendants may remain"
+            )
 
 
 def _stop_workers(workers: typing.List[multiprocessing.Process]) -> None:
-    """Stop workers and their job subprocesses, then reap the workers."""
-    for worker in workers:
-        _signal_worker_tree(worker, signal.SIGTERM)
-    stop_deadline = time.monotonic() + 1
-    while time.monotonic() < stop_deadline and any(
-        _worker_tree_is_alive(worker) for worker in workers
-    ):
-        for worker in workers:
-            if worker.is_alive():
-                worker.join(timeout=0.05)
-        time.sleep(0.05)
-    for worker in workers:
-        if _worker_tree_is_alive(worker):
-            if os.name != "posix":
-                worker.kill()
-                continue
-            _signal_worker_tree(worker, signal.SIGKILL)
-    for worker in workers:
-        worker.join()
+    """Stop worker groups best-effort, then reap each child process."""
+    direct_only = _request_worker_shutdown(workers)
+    _wait_for_worker_shutdown(workers, direct_only)
+    _force_stop_remaining_workers(workers, direct_only)
+    _reap_workers(workers)
+
+
+def _stop_progress_process(
+    process: multiprocessing.Process,
+    status_q: Queue[typing.Any],
+) -> None:
+    """Stop the progress writer without allowing cleanup to hang forever."""
+    try:
+        status_q.put(None)
+    except OSError as err:
+        warn(f"could not signal progress writer pid {process.pid}: {err}")
+    try:
+        process.join(timeout=_PROGRESS_JOIN_TIMEOUT_SECONDS)
+    except OSError as err:
+        warn(f"could not join progress writer pid {process.pid}: {err}")
+    if _process_may_be_alive(process):
+        try:
+            process.terminate()
+            process.join(timeout=_PROGRESS_JOIN_TIMEOUT_SECONDS)
+        except OSError as err:
+            warn(f"could not terminate progress writer pid {process.pid}: {err}")
+    if _process_may_be_alive(process):
+        warn(f"progress writer pid {process.pid} did not exit after shutdown")
+
+
+def _close_queue(queue: Queue[typing.Any], queue_name: str) -> None:
+    """Close one worker queue without interrupting cleanup of the others."""
+    try:
+        queue.close()
+    except OSError as err:
+        warn(f"could not close {queue_name} queue: {err}")
 
 
 def _wait_for_workers_ready(
@@ -274,16 +387,10 @@ def _process_jobs(
     show_spinner: bool,
     record_job_timing: RecordTimeChildFn,
 ) -> typing.Optional[RunemJobError]:
-    """Execute each given job asynchronously.
+    """Run jobs concurrently and record their results in submission order.
 
-    This is where the major real-world time savings happen, and it could be
-    better, much, much better.
-
-    TODO: this is where we do the scheduling, if we wanted to be smarter about
-          it and, for instance, run the longest-running job first with quicker
-          jobs completing around it, then we would work out that schedule here.
-
-    returns the exception if the any of sub-procs fails, None otherwise
+    Return the first job error received, or None on success. Startup and
+    collection exceptions propagate after cleanup.
     """
     max_num_concurrent_procs: int = (
         config_metadata.args.procs
@@ -298,8 +405,6 @@ def _process_jobs(
         )
     )
 
-    subprocess_error: typing.Optional[RunemJobError] = None
-
     task_q: Queue[typing.Any] = multiprocessing.Queue()
     result_q: Queue[typing.Any] = multiprocessing.Queue()
     status_q: Queue[typing.Any] = multiprocessing.Queue()
@@ -310,7 +415,7 @@ def _process_jobs(
     )
     workers: typing.List[multiprocessing.Process] = []
     terminal_writer_started = False
-    workers_cleaned = False
+    jobs_succeeded = False
     try:
         terminal_writer_process.start()
         terminal_writer_started = True
@@ -344,30 +449,29 @@ def _process_jobs(
             len(jobs),
         )
         if subprocess_error is not None:
-            _stop_workers(workers)
-        else:
-            in_out_single_phase_metadata.job_metadatas.extend(ordered_results)
-            for job_metadata in ordered_results:
-                record_job_timing(
-                    job_metadata.timing.total.label,
-                    sub_tree=job_metadata.timing,
-                )
-                if job_metadata.return_objs:
-                    in_out_single_phase_metadata.reports.extend(
-                        job_metadata.return_objs.get("reportUrls", [])
-                    )
-        workers_cleaned = True
-    finally:
-        if not workers_cleaned:
-            _stop_workers(workers)
-        for worker in workers:
-            worker.join()
-        if terminal_writer_started:
-            status_q.put(None)
-            terminal_writer_process.join()
-        task_q.close()
-        result_q.close()
-        status_q.close()
-        ready_q.close()
+            return subprocess_error
 
-    return subprocess_error
+        in_out_single_phase_metadata.job_metadatas.extend(ordered_results)
+        for job_metadata in ordered_results:
+            record_job_timing(
+                job_metadata.timing.total.label,
+                sub_tree=job_metadata.timing,
+            )
+            if job_metadata.return_objs:
+                in_out_single_phase_metadata.reports.extend(
+                    job_metadata.return_objs.get("reportUrls", [])
+                )
+        jobs_succeeded = True
+    finally:
+        if jobs_succeeded:
+            _reap_workers(workers)
+        else:
+            _stop_workers(workers)
+        if terminal_writer_started:
+            _stop_progress_process(terminal_writer_process, status_q)
+        _close_queue(task_q, "task")
+        _close_queue(result_q, "result")
+        _close_queue(status_q, "status")
+        _close_queue(ready_q, "ready")
+
+    return None
