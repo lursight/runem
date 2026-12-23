@@ -4,6 +4,48 @@ Changelog
 
 (unreleased)
 ------------
+- Merge pull request #154 from lursight/chore/py315. [Frank Harrison]
+
+  chore/py315
+- Feat(py315): support python 3.15. [Frank Harrison]
+- Chore(mypy): ignore unused (for now) numpy type issue caused by pytest
+  imports. [Frank Harrison]
+- Chore(pylint): fixes redefined-builtin issue. [Frank Harrison]
+
+  W0622: Redefining built-in 'sentinel' (redefined-builtin)
+- Chore(pylint): update pylint 3.3.6->4.2.1, for dev in py315. [Frank
+  Harrison]
+- Chore(pylint): fix pylint os.enrivron type issue. [Frank Harrison]
+- Merge pull request #153 from lursight/feat/agent-sandboxing. [Frank
+  Harrison]
+
+  feat/agent-sandboxing
+- Feat(support-sandboxes): run jobs without multiprocessing manager
+  sockets. [Frank Harrison]
+
+  Replace manager-backed shared state with queued job-status events.
+
+  This avoids manager server sockets that process sandbox sometimes
+  denies, for example, when using AI agents to run runem.
+
+  We achieve this by:
+  - running jobs via explicit non-daemon workers
+  - preserving result ordering
+  - transmitting failures across queues as serialisable data
+  - on POSIX we give each worker a process group so:
+    - failure cleanup signals have a greater chance of killing job subprocess trees
+    - using process-level fallback signals elsewise
+- Feat(support-sandboxes): isolate job orchestration. [Frank Harrison]
+
+  Move parallel job execution into the worker sub-package.
+
+  This is ahead of replacing replaces the manager transport with queues.
+- Chore(pretty): missed pretty from last PR. [Frank Harrison]
+
+
+0.17.0 (2026-12-22)
+-------------------
+- Release: version 0.17.0 🚀 [Frank Harrison]
 - Merge pull request #151 from lursight/feat/gantt. [Frank Harrison]
 
   feat/gantt
