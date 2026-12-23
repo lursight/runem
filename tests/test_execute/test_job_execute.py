@@ -122,6 +122,35 @@ def test_chdir_into_ctx_changes_to_the_context_directory(
     assert pathlib.Path.cwd() == context_path
 
 
+def test_job_execute_reports_started_and_completed_status() -> None:
+    job_config: JobConfig = {"label": "status job"}
+    status_events: typing.List[typing.Tuple[str, str, str]] = []
+
+    def record_status(status: str, job_id: str, job_name: str) -> None:
+        status_events.append((status, job_id, job_name))
+
+    with patch(
+        "runem.execute.job_execute.job_execute_inner",
+        return_value=(MagicMock(), None),
+    ):
+        job_execute(
+            job_config,
+            running_jobs={},
+            completed_jobs={},
+            config_metadata=MagicMock(),
+            file_lists=defaultdict(list),
+            metadata=None,
+            status_callback=record_status,
+        )
+
+    assert len(status_events) == 2
+    assert status_events[0][0] == "started"
+    assert status_events[1][0] == "completed"
+    assert status_events[0][1] == status_events[1][1]
+    assert status_events[0][2] == "status job"
+    assert status_events[1][2] == "status job"
+
+
 def test_chdir_into_ctx_logs_and_re_raises_chdir_errors(
     tmp_path: pathlib.Path,
 ) -> None:

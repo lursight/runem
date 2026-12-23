@@ -160,13 +160,17 @@ def job_execute(
     config_metadata: "ConfigMetadata",
     file_lists: FilePathListLookup,
     metadata: HookArgs.HookData | None,
+    status_callback: typing.Optional[typing.Callable[[str, str, str], None]] = None,
 ) -> JobRunMetadata:
     """Thin-wrapper around job_execute_inner needed for mocking in tests.
 
     Needed for faster tests.
     """
     this_id: str = str(uuid.uuid4())
-    running_jobs[this_id] = Job.get_job_name(job_config)
+    job_name = Job.get_job_name(job_config)
+    running_jobs[this_id] = job_name
+    if status_callback is not None:
+        status_callback("started", this_id, job_name)
     try:
         results = job_execute_inner(
             job_config,
@@ -183,4 +187,6 @@ def job_execute(
         # Always tidy-up job statuses
         completed_jobs[this_id] = running_jobs[this_id]
         del running_jobs[this_id]
+        if status_callback is not None:
+            status_callback("completed", this_id, job_name)
     return results
