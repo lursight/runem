@@ -4,6 +4,24 @@ Changelog
 
 (unreleased)
 ------------
+- Merge pull request #155 from lursight/fix/worker-shutdown. [Frank
+  Harrison]
+
+  fix/worker-shutdown
+- Fix(worker-shutdown): preserve job failures during shutdown. [Frank
+  Harrison]
+
+  Treat inaccessible process groups separately from missing groups.
+
+  Keep shutdown bounded, reap worker processes, and close queues while
+  preserving the original job failure.
+
+  Warn when descendants cannot be verified or stopped.
+
+
+0.18.0 (2026-12-23)
+-------------------
+- Release: version 0.18.0 🚀 [Frank Harrison]
 - Merge pull request #154 from lursight/chore/py315. [Frank Harrison]
 
   chore/py315
